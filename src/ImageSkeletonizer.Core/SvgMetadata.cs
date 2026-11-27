@@ -17,6 +17,9 @@ public sealed record ExportSettings
     public int? ThresholdUsed { get; init; }
     public string? AppVersion { get; init; }
     public DateTimeOffset? Created { get; init; }
+
+    /// <summary>Number of manual node edits made after tracing (0 = output is exactly what the settings produce).</summary>
+    public int ManualEdits { get; init; }
 }
 
 /// <summary>
@@ -37,7 +40,7 @@ public static class SvgMetadata
     private static readonly CultureInfo Ci = CultureInfo.InvariantCulture;
 
     /// <summary>The &lt;metadata&gt; element as indented XML text.</summary>
-    public static string ToXml(ExportSettings s, int imageWidth, int imageHeight, IReadOnlyList<Stroke> strokes)
+    public static string ToXml(ExportSettings s, int imageWidth, int imageHeight, IReadOnlyList<BezierPath> strokes)
     {
         var root = new XElement(Ns + "settings",
             new XAttribute(XNamespace.Xmlns + "isk", NamespaceUri),
@@ -54,10 +57,12 @@ public static class SvgMetadata
         root.Add(ToElement("raster", s.Raster));
         root.Add(ToElement("vector", s.Vector));
         root.Add(ToElement("svg", s.Svg));
-        root.Add(new XElement(Ns + "result",
+        var result = new XElement(Ns + "result",
             new XAttribute("paths", strokes.Count),
             new XAttribute("closedPaths", strokes.Count(x => x.Closed)),
-            new XAttribute("points", strokes.Sum(x => x.Points.Count))));
+            new XAttribute("nodes", strokes.Sum(x => x.Nodes.Count)));
+        if (s.ManualEdits > 0) result.Add(new XAttribute("manualEdits", s.ManualEdits));
+        root.Add(result);
 
         var meta = new XElement("metadata", new XAttribute("id", "imageskeletonizer-settings"), root);
         return meta.ToString();
@@ -94,6 +99,7 @@ public static class SvgMetadata
             ThresholdUsed = (int?)src?.Attribute("thresholdUsed"),
             AppVersion = ((string?)root.Attribute("generator"))?.Replace("ImageSkeletonizer ", ""),
             Created = created,
+            ManualEdits = (int?)root.Element(Ns + "result")?.Attribute("manualEdits") ?? 0,
         };
     }
 

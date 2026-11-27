@@ -10,7 +10,7 @@ namespace ImageSkeletonizer.Tests;
 /// </summary>
 public class SingleLineTests
 {
-    private static List<Stroke> Run(Action<SKCanvas, SKPaint> draw, int w = 400, int h = 400, VectorOptions? vo = null)
+    private static List<BezierPath> Run(Action<SKCanvas, SKPaint> draw, int w = 400, int h = 400, VectorOptions? vo = null)
     {
         using var bmp = new SKBitmap(new SKImageInfo(w, h, SKColorType.Rgba8888, SKAlphaType.Premul));
         using (var canvas = new SKCanvas(bmp))
@@ -113,7 +113,8 @@ public class SingleLineTests
         foreach (var b in strokes)
         {
             if (ReferenceEquals(a, b)) continue;
-            int close = a.Points.Count(pa => b.Points.Any(pb => Vec2.Distance(pa, pb) < 3));
+            var fb = b.Flatten();
+            int close = a.Flatten().Count(pa => fb.Any(pb => Vec2.Distance(pa, pb) < 3));
             Assert.True(close < 3, $"strokes overlap at {close} points");
         }
     }
@@ -206,7 +207,7 @@ public class SingleLineTests
     [Fact]
     public void SettingsAreEmbeddedAndRoundTrip()
     {
-        var strokes = new List<Stroke> { new(new List<Vec2> { new(0, 0), new(10, 10) }, false) };
+        var strokes = new List<BezierPath> { BezierPath.FromPolyline(new List<Vec2> { new(0, 0), new(10, 10) }, false) };
         var settings = new ExportSettings
         {
             Raster = new RasterOptions { AutoThreshold = false, Threshold = 97, Invert = true, BlurSigma = 1.25 },
@@ -238,17 +239,17 @@ public class SingleLineTests
     [Fact]
     public void SvgWithoutSettingsReadsAsNull()
     {
-        var svg = SvgWriter.Write(new List<Stroke>(), 10, 10, new SvgOptions());
+        var svg = SvgWriter.Write(new List<BezierPath>(), 10, 10, new SvgOptions());
         Assert.Null(SvgMetadata.Read(svg));
     }
 
     [Fact]
     public void SvgHasOnePathPerStrokeAndMillimetreSize()
     {
-        var strokes = new List<Stroke>
+        var strokes = new List<BezierPath>
         {
-            new(new List<Vec2> { new(0, 0), new(10, 10) }, false),
-            new(new List<Vec2> { new(5, 5), new(9, 5), new(9, 9) }, true),
+            BezierPath.FromPolyline(new List<Vec2> { new(0, 0), new(10, 10) }, false),
+            BezierPath.FromPolyline(new List<Vec2> { new(5, 5), new(9, 5), new(9, 9) }, true),
         };
         var svg = SvgWriter.Write(strokes, 200, 100, new SvgOptions { WidthMm = 50 });
         Assert.Contains("width=\"50mm\"", svg);

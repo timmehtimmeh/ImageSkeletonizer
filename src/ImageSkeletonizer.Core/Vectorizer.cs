@@ -26,11 +26,17 @@ public sealed record VectorOptions
     /// <summary>Taubin smoothing passes (removes pixel stair-steps without shrinking shapes).</summary>
     public int SmoothPasses { get; init; } = 6;
 
-    /// <summary>Douglas–Peucker tolerance in px (0 = keep every point).</summary>
-    public double SimplifyTolerance { get; init; } = 0.6;
+    /// <summary>
+    /// Max distance (px) between the fitted Bézier curves and the traced line. Larger = fewer nodes,
+    /// smoother curves. Used when <see cref="Smooth"/> is on.
+    /// </summary>
+    public double FitTolerance { get; init; } = 1.0;
 
-    /// <summary>Chaikin corner-cutting rounds applied after simplification (0-5).</summary>
-    public int CurveRounds { get; init; } = 2;
+    /// <summary>Turns sharper than this (degrees) are kept as corner nodes instead of being rounded (180 = never).</summary>
+    public double CornerAngle { get; init; } = 60;
+
+    /// <summary>Douglas–Peucker tolerance in px used when smoothing is off (0 = keep every pixel).</summary>
+    public double SimplifyTolerance { get; init; } = 0.6;
 
     /// <summary>Reorder/reverse strokes to reduce travel between cuts.</summary>
     public bool OptimizeOrder { get; init; } = true;
@@ -38,10 +44,10 @@ public sealed record VectorOptions
 
 public static class Vectorizer
 {
-    public static List<Stroke> Vectorize(RasterResult r, VectorOptions o, CancellationToken ct = default)
+    public static List<BezierPath> Vectorize(RasterResult r, VectorOptions o, CancellationToken ct = default)
         => Vectorize(r.Skeleton, r.Width, r.Height, o, r.Distance, ct);
 
-    public static List<Stroke> Vectorize(byte[] skeleton, int w, int h, VectorOptions o, float[]? distance = null, CancellationToken ct = default)
+    public static List<BezierPath> Vectorize(byte[] skeleton, int w, int h, VectorOptions o, float[]? distance = null, CancellationToken ct = default)
     {
         var g = SkeletonGraph.Build(skeleton, w, h, distance);
         ct.ThrowIfCancellationRequested();
@@ -51,30 +57,38 @@ public static class Vectorizer
         var strokes = g.BuildStrokes();
         ct.ThrowIfCancellationRequested();
 
-        var result = new List<Stroke>(strokes.Count);
+        var result = new List<BezierPath>(strokes.Count);
         foreach (var s in strokes)
         {
             if (s.Points.Count < 2) continue;
             if (s.Length < o.MinStrokeLength) continue;
-            var pts = s.Points;
-            bool closed = s.Closed && pts.Count >= 3;
+            bool closed = s.Closed && s.Points.Count >= 3;
             // Sample at pixel centres.
-            pts = pts.Select(p => new Vec2(p.X + 0.5, p.Y + 0.5)).ToList();
-            if (o.Smooth && o.SmoothPasses > 0) pts = Smoothing.Taubin(pts, closed, o.SmoothPasses);
-            if (o.SimplifyTolerance > 0) pts = Smoothing.Simplify(pts, closed, o.SimplifyTolerance);
-            if (o.Smooth && o.CurveRounds > 0) pts = Smoothing.Chaikin(pts, closed, o.CurveRounds);
-            result.Add(new Stroke(pts, closed));
+            var pts = s.Points.Select(p => new Vec2(p.X + 0.5, p.Y + 0.5)).ToList();
+            BezierPath path;
+            if (o.Smooth)
+            {
+                if (o.SmoothPasses > 0) pts = Smoothing.Taubin(pts, closed, o.SmoothPasses);
+                path = BezierFitter.Fit(pts, closed, o.FitTolerance, o.CornerAngle);
+            }
+            else
+            {
+                if (o.SimplifyTolerance > 0) pts = Smoothing.Simplify(pts, closed, o.SimplifyTolerance);
+                path = BezierPath.FromPolyline(pts, closed);
+            }
+            if (path.Nodes.Count >= 2) result.Add(path);
+            ct.ThrowIfCancellationRequested();
         }
 
-        if (o.OptimizeOrder) result = OrderStrokes(result);
+        if (o.OptimizeOrder) result = OrderPaths(result);
         return result;
     }
 
-    /// <summary>Greedy nearest-neighbour ordering, reversing open strokes where that's shorter.</summary>
-    public static List<Stroke> OrderStrokes(List<Stroke> strokes)
+    /// <summary>Greedy nearest-neighbour ordering, reversing open paths where that's shorter.</summary>
+    public static List<BezierPath> OrderPaths(List<BezierPath> paths)
     {
-        var remaining = new List<Stroke>(strokes);
-        var ordered = new List<Stroke>(strokes.Count);
+        var remaining = new List<BezierPath>(paths);
+        var ordered = new List<BezierPath>(paths.Count);
         var pos = new Vec2(0, 0);
         while (remaining.Count > 0)
         {
@@ -84,11 +98,11 @@ public static class Vectorizer
             for (int i = 0; i < remaining.Count; i++)
             {
                 var s = remaining[i];
-                double d0 = (s.Points[0] - pos).LengthSquared;
+                double d0 = (s.Start - pos).LengthSquared;
                 if (d0 < bestD) { bestD = d0; best = i; reverse = false; }
                 if (!s.Closed)
                 {
-                    double d1 = (s.Points[^1] - pos).LengthSquared;
+                    double d1 = (s.End - pos).LengthSquared;
                     if (d1 < bestD) { bestD = d1; best = i; reverse = true; }
                 }
             }
@@ -96,7 +110,7 @@ public static class Vectorizer
             remaining.RemoveAt(best);
             if (reverse) pick = pick.Reversed();
             ordered.Add(pick);
-            pos = pick.Closed ? pick.Points[0] : pick.Points[^1];
+            pos = pick.End;
         }
         return ordered;
     }

@@ -12,7 +12,9 @@ if (args.Length == 0 || args[0] is "-h" or "--help")
     Console.WriteLine("  --invert             light lines on a dark background");
     Console.WriteLine("  --blur <sigma>       pre-blur in px (default 0)");
     Console.WriteLine("  --spur <px>          prune side branches shorter than this (default 8)");
-    Console.WriteLine("  --no-smooth          output the raw traced pixel paths");
+    Console.WriteLine("  --fit <px>           curve fit tolerance (default 1); larger = fewer nodes");
+    Console.WriteLine("  --corner <deg>       turns sharper than this stay corners (default 60, 180 = never)");
+    Console.WriteLine("  --no-smooth          output the raw traced pixel paths (straight segments)");
     Console.WriteLine("  --no-join            don't join strokes through junctions");
     return 0;
 }
@@ -34,6 +36,8 @@ for (int i = 1; i < args.Length; i++)
         case "--spur": vo = vo with { MinSpurLength = Next() }; break;
         case "--no-smooth": vo = vo with { Smooth = false }; break;
         case "--no-join": vo = vo with { JoinAtJunctions = false }; break;
+        case "--fit": vo = vo with { FitTolerance = Next() }; break;
+        case "--corner": vo = vo with { CornerAngle = Next() }; break;
     }
 }
 
@@ -47,5 +51,5 @@ File.WriteAllText(output, SvgWriter.Write(strokes, raster.Width, raster.Height, 
     ThresholdUsed = raster.ThresholdUsed, AppVersion = SvgMetadata.EngineVersion, Created = DateTimeOffset.Now,
 }));
 Console.WriteLine($"{img.Width}x{img.Height}, threshold {raster.ThresholdUsed}: {strokes.Count} strokes " +
-                  $"({strokes.Count(s => s.Closed)} closed), {strokes.Sum(s => s.Points.Count)} points, {sw.ElapsedMilliseconds} ms -> {output}");
+                  $"({strokes.Count(s => s.Closed)} closed), {strokes.Sum(s => s.Nodes.Count)} nodes, {sw.ElapsedMilliseconds} ms -> {output}");
 return 0;

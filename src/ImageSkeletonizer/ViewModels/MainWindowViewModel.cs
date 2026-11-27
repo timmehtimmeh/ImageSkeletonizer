@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
+using Avalonia.Threading;
 using ImageSkeletonizer.Core;
 using ReactiveUI;
 
@@ -13,14 +14,18 @@ namespace ImageSkeletonizer.ViewModels;
 
 public sealed class MainWindowViewModel : ReactiveObject, IDisposable
 {
-    private readonly Subject<Unit> _reprocess = new();
+    private const int MaxUndo = 100;
+
+    private readonly Subject<int> _reprocess = new();
     private readonly IDisposable _pipeline;
+    private int _requestGen;           // bumps on every re-trace request; stale requests are skipped
+    private bool _suppressReprocess;   // set while undo/redo restores settings
 
     private GrayImage? _gray;
     private RasterResult? _raster;
     private RasterOptions? _rasterKey;
 
-    // Options that produced the strokes currently shown (used for the SVG metadata).
+    // Options that produced the paths currently shown (used for the SVG metadata and undo).
     private RasterOptions? _resultRaster;
     private VectorOptions? _resultVector;
     private int? _resultThreshold;
@@ -31,19 +36,28 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
     // One-off note shown in front of the next processing status (e.g. "Settings from x.svg applied").
     private string? _pendingNote;
 
+    /// <summary>A point in the edit history: the paths plus the settings that made them.</summary>
+    private sealed record HistoryState(
+        string Description, List<BezierPath> Paths, RasterOptions? Raster, VectorOptions? Vector, int? Threshold, int ManualEdits);
+
+    private readonly List<HistoryState> _undo = new();
+    private readonly List<HistoryState> _redo = new();
+
     public MainWindowViewModel()
     {
         _pipeline = _reprocess
             .Throttle(TimeSpan.FromMilliseconds(180))
-            .Select(_ => Observable.FromAsync(ProcessAsync))
+            .Select(gen => Observable.FromAsync(ct => ProcessAsync(gen, ct)))
             .Switch()
             .Subscribe();
 
         ResetDefaultsCommand = ReactiveCommand.Create(ResetDefaults);
+        UndoCommand = ReactiveCommand.Create(Undo, this.WhenAnyValue(x => x.CanUndo));
+        RedoCommand = ReactiveCommand.Create(Redo, this.WhenAnyValue(x => x.CanRedo));
 
-        // Any option change triggers a (debounced) re-run.
+        // Any option change triggers a (debounced) re-trace.
         Changed.Where(e => e.PropertyName is { } n && OptionNames.Contains(n))
-               .Subscribe(_ => Reprocess());
+               .Subscribe(_ => { if (!_suppressReprocess) Reprocess(); });
     }
 
     private static readonly HashSet<string> OptionNames = new()
@@ -51,10 +65,12 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
         nameof(AutoThreshold), nameof(Threshold), nameof(Invert), nameof(BlurSigma), nameof(FillHolesArea),
         nameof(MinSpeckArea), nameof(MinSpurLength), nameof(SpurWidthFactor), nameof(MergeJunctionFactor),
         nameof(JoinAtJunctions), nameof(JoinMaxTurnDegrees), nameof(Smooth), nameof(SmoothPasses),
-        nameof(SimplifyTolerance), nameof(CurveRounds), nameof(OptimizeOrder), nameof(MinStrokeLength),
+        nameof(SimplifyTolerance), nameof(FitTolerance), nameof(CornerAngle), nameof(OptimizeOrder), nameof(MinStrokeLength),
     };
 
     public ReactiveCommand<Unit, Unit> ResetDefaultsCommand { get; }
+    public ReactiveCommand<Unit, Unit> UndoCommand { get; }
+    public ReactiveCommand<Unit, Unit> RedoCommand { get; }
 
     // ---------- Image / results ----------
 
@@ -70,8 +86,12 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
     private Bitmap? _skeletonBitmap;
     public Bitmap? SkeletonBitmap { get => _skeletonBitmap; private set => this.RaiseAndSetIfChanged(ref _skeletonBitmap, value); }
 
-    private IReadOnlyList<Stroke> _strokes = Array.Empty<Stroke>();
-    public IReadOnlyList<Stroke> Strokes { get => _strokes; private set => this.RaiseAndSetIfChanged(ref _strokes, value); }
+    /// <summary>The editable cut paths. The preview edits these in place (see <see cref="BeginEdit"/>).</summary>
+    private List<BezierPath> _paths = new();
+    public List<BezierPath> Paths { get => _paths; private set => this.RaiseAndSetIfChanged(ref _paths, value); }
+
+    private int _manualEdits;
+    public int ManualEdits { get => _manualEdits; private set => this.RaiseAndSetIfChanged(ref _manualEdits, value); }
 
     private int _imageWidth, _imageHeight;
     public int ImageWidth { get => _imageWidth; private set => this.RaiseAndSetIfChanged(ref _imageWidth, value); }
@@ -83,8 +103,18 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
     private bool _isBusy;
     public bool IsBusy { get => _isBusy; private set => this.RaiseAndSetIfChanged(ref _isBusy, value); }
 
-    private string _status = "Drop a PNG or JPG drawing here, or click Open.";
+    private string _status = "Drop a PNG, JPG, GIF or WebP drawing here, or click Open.";
     public string Status { get => _status; private set => this.RaiseAndSetIfChanged(ref _status, value); }
+
+    // ---------- Undo / redo ----------
+
+    private bool _canUndo, _canRedo;
+    public bool CanUndo { get => _canUndo; private set => this.RaiseAndSetIfChanged(ref _canUndo, value); }
+    public bool CanRedo { get => _canRedo; private set => this.RaiseAndSetIfChanged(ref _canRedo, value); }
+
+    private string _undoTip = "Undo (Ctrl+Z)", _redoTip = "Redo (Ctrl+Y)";
+    public string UndoTip { get => _undoTip; private set => this.RaiseAndSetIfChanged(ref _undoTip, value); }
+    public string RedoTip { get => _redoTip; private set => this.RaiseAndSetIfChanged(ref _redoTip, value); }
 
     // ---------- Threshold / clean-up ----------
 
@@ -129,7 +159,7 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
     private bool _optimizeOrder = true;
     public bool OptimizeOrder { get => _optimizeOrder; set => this.RaiseAndSetIfChanged(ref _optimizeOrder, value); }
 
-    // ---------- Smoothing ----------
+    // ---------- Smoothing / curves ----------
 
     private bool _smooth = true;
     public bool Smooth { get => _smooth; set => this.RaiseAndSetIfChanged(ref _smooth, value); }
@@ -137,11 +167,14 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
     private int _smoothPasses = 6;
     public int SmoothPasses { get => _smoothPasses; set => this.RaiseAndSetIfChanged(ref _smoothPasses, value); }
 
+    private double _fitTolerance = 1.0;
+    public double FitTolerance { get => _fitTolerance; set => this.RaiseAndSetIfChanged(ref _fitTolerance, value); }
+
+    private double _cornerAngle = 60;
+    public double CornerAngle { get => _cornerAngle; set => this.RaiseAndSetIfChanged(ref _cornerAngle, value); }
+
     private double _simplifyTolerance = 0.6;
     public double SimplifyTolerance { get => _simplifyTolerance; set => this.RaiseAndSetIfChanged(ref _simplifyTolerance, value); }
-
-    private int _curveRounds = 2;
-    public int CurveRounds { get => _curveRounds; set => this.RaiseAndSetIfChanged(ref _curveRounds, value); }
 
     // ---------- Export ----------
 
@@ -196,10 +229,14 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
             OriginalBitmap = original;
             BinaryBitmap = null;
             SkeletonBitmap = null;
-            Strokes = Array.Empty<Stroke>();
+            Paths = new List<BezierPath>();
+            ManualEdits = 0;
             _resultRaster = null;
             _resultVector = null;
             _resultThreshold = null;
+            _undo.Clear();
+            _redo.Clear();
+            UpdateHistoryState();
             ImageWidth = gray.Width;
             ImageHeight = gray.Height;
             // Default physical size: the image at 96 dpi, capped to fit the H2D bed,
@@ -217,7 +254,7 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
         }
     }
 
-    public string BuildSvg() => SvgWriter.Write(Strokes, ImageWidth, ImageHeight, new ExportSettings
+    public string BuildSvg() => SvgWriter.Write(Paths.Where(p => p.Nodes.Count >= 2).ToList(), ImageWidth, ImageHeight, new ExportSettings
     {
         Raster = _resultRaster ?? CurrentRasterOptions(),
         Vector = _resultVector ?? CurrentVectorOptions(),
@@ -226,11 +263,12 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
         ThresholdUsed = _resultThreshold,
         AppVersion = SvgMetadata.EngineVersion,
         Created = DateTimeOffset.Now,
+        ManualEdits = ManualEdits,
     });
 
     public string SuggestedSvgName => FilePath is null ? "drawing.svg" : Path.GetFileNameWithoutExtension(FilePath) + ".svg";
 
-    public void ReportSaved(string where) => Status = $"Saved {Strokes.Count} paths to {where}";
+    public void ReportSaved(string where) => Status = $"Saved {Paths.Count(p => p.Nodes.Count >= 2)} paths to {where}";
 
     public void ReportError(string message) => Status = message;
 
@@ -278,23 +316,106 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
         }
     }
 
+    // ---------- Manual editing (called by the preview canvas) ----------
+
+    /// <summary>Call just before the preview changes <see cref="Paths"/>; records an undo point.</summary>
+    public void BeginEdit(string description) => PushUndo(description);
+
+    /// <summary>Call after the preview has changed <see cref="Paths"/>.</summary>
+    public void EndEdit()
+    {
+        ManualEdits++;
+        ShowCounts();
+    }
+
+    // ---------- Undo / redo ----------
+
+    private HistoryState Capture(string description) => new(
+        description, Paths.Select(p => p.Clone()).ToList(), _resultRaster, _resultVector, _resultThreshold, ManualEdits);
+
+    private void PushUndo(string description)
+    {
+        _undo.Add(Capture(description));
+        if (_undo.Count > MaxUndo) _undo.RemoveAt(0);
+        _redo.Clear();
+        UpdateHistoryState();
+    }
+
+    private void Undo()
+    {
+        if (_undo.Count == 0) return;
+        var target = _undo[^1];
+        _undo.RemoveAt(_undo.Count - 1);
+        _redo.Add(Capture(target.Description));
+        Restore(target, $"Undid: {target.Description}");
+    }
+
+    private void Redo()
+    {
+        if (_redo.Count == 0) return;
+        var target = _redo[^1];
+        _redo.RemoveAt(_redo.Count - 1);
+        _undo.Add(Capture(target.Description));
+        Restore(target, $"Redid: {target.Description}");
+    }
+
+    private void Restore(HistoryState s, string note)
+    {
+        _requestGen++; // drop any re-trace that was queued for the settings we're leaving
+        Paths = s.Paths.Select(p => p.Clone()).ToList();
+        ManualEdits = s.ManualEdits;
+        _resultRaster = s.Raster;
+        _resultVector = s.Vector;
+        _resultThreshold = s.Threshold;
+        if (s.Raster != null && s.Vector != null)
+        {
+            _suppressReprocess = true;
+            try { ApplyProcessingOptions(s.Raster, s.Vector); }
+            finally { _suppressReprocess = false; }
+            if (_rasterKey != s.Raster) _ = RefreshRasterOverlaysAsync(s.Raster);
+        }
+        UpdateHistoryState();
+        ShowCounts(note);
+    }
+
+    private void UpdateHistoryState()
+    {
+        CanUndo = _undo.Count > 0;
+        CanRedo = _redo.Count > 0;
+        UndoTip = CanUndo ? $"Undo: {_undo[^1].Description} (Ctrl+Z)" : "Nothing to undo";
+        RedoTip = CanRedo ? $"Redo: {_redo[^1].Description} (Ctrl+Y)" : "Nothing to redo";
+    }
+
+    private void ShowCounts(string? note = null)
+    {
+        var live = Paths.Where(p => p.Nodes.Count >= 2).ToList();
+        string edits = ManualEdits > 0 ? $" · {ManualEdits} manual edit{(ManualEdits == 1 ? "" : "s")}" : "";
+        Status = (note != null ? note + " · " : "") +
+                 $"{live.Count} paths ({live.Count(p => p.Closed)} closed) · {live.Sum(p => p.Nodes.Count):N0} nodes{edits}";
+    }
+
+    // ---------- Settings ----------
+
     private void ApplySettings(ExportSettings s)
     {
-        var r = s.Raster;
-        var v = s.Vector;
+        ApplyProcessingOptions(s.Raster, s.Vector);
+        WidthMm = s.Svg.WidthMm;
+        StrokeWidthMm = s.Svg.StrokeWidthMm;
+    }
+
+    private void ApplyProcessingOptions(RasterOptions r, VectorOptions v)
+    {
         AutoThreshold = r.AutoThreshold; Threshold = r.Threshold; Invert = r.Invert; BlurSigma = r.BlurSigma;
         FillHolesArea = r.FillHolesArea; MinSpeckArea = r.MinSpeckArea;
         MinSpurLength = v.MinSpurLength; SpurWidthFactor = v.SpurWidthFactor; MergeJunctionFactor = v.MergeJunctionFactor;
         JoinAtJunctions = v.JoinAtJunctions; JoinMaxTurnDegrees = v.JoinMaxTurnDegrees; MinStrokeLength = v.MinStrokeLength;
         OptimizeOrder = v.OptimizeOrder; Smooth = v.Smooth; SmoothPasses = v.SmoothPasses;
-        SimplifyTolerance = v.SimplifyTolerance; CurveRounds = v.CurveRounds;
-        WidthMm = s.Svg.WidthMm;
-        StrokeWidthMm = s.Svg.StrokeWidthMm;
+        FitTolerance = v.FitTolerance; CornerAngle = v.CornerAngle; SimplifyTolerance = v.SimplifyTolerance;
     }
 
     private void Reprocess()
     {
-        if (_gray != null) _reprocess.OnNext(Unit.Default);
+        if (_gray != null) _reprocess.OnNext(++_requestGen);
     }
 
     private void ResetDefaults()
@@ -314,43 +435,44 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
         MinSpurLength = MinSpurLength, SpurWidthFactor = SpurWidthFactor, MergeJunctionFactor = MergeJunctionFactor,
         JoinAtJunctions = JoinAtJunctions, JoinMaxTurnDegrees = JoinMaxTurnDegrees, MinStrokeLength = MinStrokeLength,
         OptimizeOrder = OptimizeOrder, Smooth = Smooth, SmoothPasses = SmoothPasses,
-        SimplifyTolerance = SimplifyTolerance, CurveRounds = CurveRounds,
+        FitTolerance = FitTolerance, CornerAngle = CornerAngle, SimplifyTolerance = SimplifyTolerance,
     };
 
-    private async Task ProcessAsync(CancellationToken ct)
+    // ---------- Processing ----------
+
+    private async Task ProcessAsync(int gen, CancellationToken ct)
     {
         var gray = _gray;
         if (gray == null) return;
 
         // Snapshot options on the UI thread.
-        var (ro, vo) = await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
+        var snapshot = await Dispatcher.UIThread.InvokeAsync(() =>
         {
+            if (gen != _requestGen) return default((RasterOptions, VectorOptions)?);
             IsBusy = true;
             Status = "Processing…";
             return (CurrentRasterOptions(), CurrentVectorOptions());
         });
+        if (snapshot is not { } snap) return;
+        var (ro, vo) = snap;
 
         try
         {
             var sw = Stopwatch.StartNew();
             var cachedRaster = _rasterKey == ro ? _raster : null;
-            var (raster, strokes, binBmp, skelBmp) = await Task.Run(() =>
+            var (raster, paths, binBmp, skelBmp) = await Task.Run(() =>
             {
                 var r = cachedRaster ?? Raster.Process(gray, ro, ct);
                 ct.ThrowIfCancellationRequested();
                 Bitmap? b = null, s = null;
-                if (cachedRaster == null)
-                {
-                    b = MaskToBitmap(r.Binary, r.Width, r.Height, 0xFF, 0x90, 0x30, 0x80); // translucent blue ink
-                    s = MaskToBitmap(r.Skeleton, r.Width, r.Height, 0x20, 0x20, 0xE0, 0xFF); // red skeleton
-                }
+                if (cachedRaster == null) (b, s) = OverlayBitmaps(r);
                 var st = Vectorizer.Vectorize(r, vo, ct);
                 return (r, st, b, s);
             }, ct);
 
-            await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
+            await Dispatcher.UIThread.InvokeAsync(() =>
             {
-                if (ct.IsCancellationRequested) return;
+                if (ct.IsCancellationRequested || gen != _requestGen) { IsBusy = false; return; }
                 if (cachedRaster == null)
                 {
                     _raster = raster;
@@ -358,16 +480,17 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
                     BinaryBitmap = binBmp;
                     SkeletonBitmap = skelBmp;
                 }
-                Strokes = strokes;
+                // Re-tracing replaces the paths (and any manual edits), so make it undoable.
+                if (_resultVector != null) PushUndo("Change settings");
+                Paths = paths;
+                ManualEdits = 0;
                 _resultRaster = ro;
                 _resultVector = vo;
                 _resultThreshold = raster.ThresholdUsed;
-                int closed = strokes.Count(s => s.Closed);
-                int points = strokes.Sum(s => s.Points.Count);
                 string note = _pendingNote != null ? _pendingNote + " · " : "";
                 _pendingNote = null;
-                Status = note + $"{ImageWidth}×{ImageHeight}px · threshold {raster.ThresholdUsed} · {strokes.Count} paths " +
-                         $"({closed} closed) · {points:N0} points · {sw.ElapsedMilliseconds} ms";
+                Status = note + $"{ImageWidth}×{ImageHeight}px · threshold {raster.ThresholdUsed} · {paths.Count} paths " +
+                         $"({paths.Count(s => s.Closed)} closed) · {paths.Sum(s => s.Nodes.Count):N0} nodes · {sw.ElapsedMilliseconds} ms";
                 IsBusy = false;
             });
         }
@@ -377,7 +500,7 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
         }
         catch (Exception ex)
         {
-            await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
+            await Dispatcher.UIThread.InvokeAsync(() =>
             {
                 Status = $"Processing failed: {ex.Message}";
                 IsBusy = false;
@@ -385,13 +508,41 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
         }
     }
 
+    /// <summary>After undo/redo to different ink settings, refresh the ink-mask/skeleton overlays to match.</summary>
+    private async Task RefreshRasterOverlaysAsync(RasterOptions ro)
+    {
+        var gray = _gray;
+        if (gray == null) return;
+        try
+        {
+            var (r, b, s) = await Task.Run(() =>
+            {
+                var res = Raster.Process(gray, ro);
+                var (bb, sb) = OverlayBitmaps(res);
+                return (res, bb, sb);
+            });
+            if (_resultRaster != ro) return; // user moved on
+            _raster = r;
+            _rasterKey = ro;
+            BinaryBitmap = b;
+            SkeletonBitmap = s;
+        }
+        catch
+        {
+            // Overlays are cosmetic; ignore failures.
+        }
+    }
+
+    private static (Bitmap binary, Bitmap skeleton) OverlayBitmaps(RasterResult r) =>
+        (MaskToBitmap(r.Binary, r.Width, r.Height, 0xFF, 0x90, 0x30, 0x80),   // translucent blue ink
+         MaskToBitmap(r.Skeleton, r.Width, r.Height, 0x20, 0x20, 0xE0, 0xFF)); // red skeleton
+
     /// <summary>Makes a BGRA bitmap where mask==1 pixels get the given colour and others are transparent.</summary>
     private static Bitmap MaskToBitmap(byte[] mask, int w, int h, byte b, byte g, byte r, byte a)
     {
         var wb = new WriteableBitmap(new PixelSize(w, h), new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Premul);
         using var fb = wb.Lock();
         var row = new byte[w * 4];
-        // Premultiply.
         byte pb = (byte)(b * a / 255), pg = (byte)(g * a / 255), pr = (byte)(r * a / 255);
         for (int y = 0; y < h; y++)
         {

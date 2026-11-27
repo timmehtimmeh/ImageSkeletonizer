@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
+using ImageSkeletonizer.Core;
 using ImageSkeletonizer.ViewModels;
 
 namespace ImageSkeletonizer.Views;
@@ -17,6 +18,70 @@ public partial class MainWindow : Window
         AddHandler(DragDrop.DragOverEvent, OnDragOver);
         AddHandler(DragDrop.DragLeaveEvent, (_, _) => DropOverlay.IsVisible = false);
         AddHandler(DragDrop.DropEvent, OnDrop);
+
+        // The preview edits the view model's paths in place; record undo steps around each edit.
+        Preview.EditStarting += (_, description) => Vm?.BeginEdit(description);
+        Preview.EditCompleted += (_, _) => Vm?.EndEdit();
+        Preview.SelectionChanged += (_, _) => UpdateEditButtons();
+        // Tunnel so shortcuts work wherever focus is (except while typing in a number box).
+        AddHandler(KeyDownEvent, OnWindowKeyDown, RoutingStrategies.Tunnel);
+    }
+
+    private const string HintNone = "Click a path to edit it · double-click a path to add a node · Ctrl+click to extend a path or start a new one";
+    private const string HintPath = "Click a node to show its handles · drag nodes to move them · double-click the path to add a node · Shift+Del deletes the path";
+    private const string HintNode = "Drag the node or its blue handles · Alt+drag a handle for a sharp corner · double-click toggles smooth/corner · Del deletes · Ctrl+click at an end extends the path";
+
+    private void UpdateEditButtons()
+    {
+        bool node = Preview.HasSelectedNode;
+        bool path = Preview.SelectedPath != null;
+        var kind = Preview.SelectedNodeKind;
+        SmoothNodeButton.IsEnabled = node && kind != NodeKind.Smooth;
+        CornerNodeButton.IsEnabled = node && kind != NodeKind.Corner;
+        DeleteNodeButton.IsEnabled = node;
+        DeletePathButton.IsEnabled = path;
+        EditHint.Text = node ? HintNode : path ? HintPath : HintNone;
+    }
+
+    private void OnSmoothNodeClick(object? sender, RoutedEventArgs e) { Preview.SetSelectedKind(NodeKind.Smooth); Preview.Focus(); }
+    private void OnCornerNodeClick(object? sender, RoutedEventArgs e) { Preview.SetSelectedKind(NodeKind.Corner); Preview.Focus(); }
+    private void OnDeleteNodeClick(object? sender, RoutedEventArgs e) { Preview.DeleteSelection(wholePath: false); Preview.Focus(); }
+    private void OnDeletePathClick(object? sender, RoutedEventArgs e) { Preview.DeleteSelection(wholePath: true); Preview.Focus(); }
+
+    private void OnWindowKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (Vm is not { } vm) return;
+        // Leave keys alone while the user is typing in a text/number field.
+        if (FocusManager?.GetFocusedElement() is TextBox) return;
+
+        bool ctrl = (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0;
+        bool shift = (e.KeyModifiers & KeyModifiers.Shift) != 0;
+        switch (e.Key)
+        {
+            case Key.Z when ctrl && !shift:
+                if (vm.CanUndo) vm.UndoCommand.Execute().Subscribe();
+                e.Handled = true;
+                break;
+            case Key.Y when ctrl:
+            case Key.Z when ctrl && shift:
+                if (vm.CanRedo) vm.RedoCommand.Execute().Subscribe();
+                e.Handled = true;
+                break;
+            case Key.Delete:
+            case Key.Back:
+                e.Handled = Preview.DeleteSelection(wholePath: shift);
+                break;
+            case Key.Escape:
+                Preview.ClearSelection();
+                e.Handled = true;
+                break;
+            case Key.S when !ctrl:
+                e.Handled = Preview.SetSelectedKind(NodeKind.Smooth);
+                break;
+            case Key.C when !ctrl:
+                e.Handled = Preview.SetSelectedKind(NodeKind.Corner);
+                break;
+        }
     }
 
     private MainWindowViewModel? Vm => DataContext as MainWindowViewModel;

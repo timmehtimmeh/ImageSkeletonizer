@@ -19,8 +19,10 @@ including lettering — becomes **one** path down its centre, not an outline wit
   long continuous cuts instead of being chopped into pieces
 - Cleans up thinning artefacts: forks at the ends of thick strokes, small spurs, and pinholes inside strokes
   (which would otherwise become little loops, i.e. doubled cuts)
-- Optional smoothing: Taubin smoothing (removes pixel stair-steps without shrinking shapes), Douglas–Peucker
-  simplification, and Chaikin curve rounding. Line end points stay put.
+- Smoothing and curve fitting: Taubin smoothing removes pixel stair-steps without shrinking shapes, then each
+  line is fitted with cubic Bézier curves (Schneider's algorithm). Sharp bends are detected and kept as corners.
+  The SVG uses real curves (`C` commands), so files stay small and cut smoothly. Line end points stay put.
+- **Node editing** of the result, with **undo/redo** (see below)
 - Live preview with layers (original, ink mask, skeleton pixels, paths), a different colour per path, and
   start/end markers, so you can see exactly how many cuts there will be. Mouse wheel zooms, drag pans, double-click fits.
 - Cut-order optimisation to reduce travel between strokes
@@ -73,8 +75,35 @@ dotnet test
 | Prune branches under / × stroke width | Removes short side branches that end in a free end, either below a fixed length or relative to the local stroke width. |
 | Merge crossings within × width | Thick crossings thin into two nearby junctions; this treats them as one so lines continue straight through. |
 | Continue paths straight through crossings / Max bend | At a junction, branches that line up within this angle are joined into one path. |
-| Smoothing strength / Curve rounding / Simplify | See *Features*. Turn **Smooth lines** off to get the raw centre line. |
+| Smoothing strength | Removes pixel stair-steps before curve fitting. |
+| Curve fit tolerance | How far (px) a curve may stray from the traced line. Larger = fewer nodes, smoother curves. |
+| Keep corners sharper than | Bends sharper than this angle stay sharp corner nodes; 180 rounds everything. |
+| Simplify tolerance | With **Smooth lines** off: the raw centre line as straight segments, thinned out by this tolerance. |
 | Output width (mm) | Physical size written to the SVG. |
+
+## Editing paths by hand
+
+After tracing you can fix up any path in the preview before exporting.
+
+| Action | How |
+|---|---|
+| Select a path | Click it. Its nodes appear: circles are smooth nodes, squares are corners. |
+| Show a node's handles | Click the node. Its blue handles (and the facing handles of its neighbours) appear. |
+| Move a node | Drag it. Its handles move with it. |
+| Reshape a curve | Drag a blue handle. On a smooth node the opposite handle turns with it; hold **Alt** to move one handle on its own (the node becomes a corner). |
+| Add a node | Double-click on a path. The curve's shape is unchanged. |
+| Delete a node | Select it, press **Delete** (or **Delete node**). The curve is refitted across the gap. |
+| Delete a path | Select it, press **Shift+Delete** (or **Delete path**). |
+| Smooth / corner | **S** / **C**, the toolbar buttons, or double-click the node. Making a straight corner smooth pulls out new handles. |
+| Extend a path / draw a new one | Select an end node and **Ctrl+click** to add nodes beyond it. With nothing selected, **Ctrl+click** starts a new path. |
+| Undo / redo | **Ctrl+Z** / **Ctrl+Y** (or **Ctrl+Shift+Z**), or the toolbar buttons. The tooltip names the step. |
+| Pan / zoom / fit | Drag empty space (or use the right/middle button), mouse wheel, double-click empty space. **Esc** deselects. |
+
+Changing a setting re-traces the image and replaces the paths, including your edits. That re-trace is an
+undo step too, so **Ctrl+Z** brings back both the previous settings and your edited paths. The history holds the
+last 100 steps and is cleared when a new image is opened. Exported SVGs record how many manual edits were made
+(`manualEdits`). Loading settings from such an SVG re-traces with its settings; the hand edits themselves are
+not re-applied.
 
 ## Settings stored in the SVG
 
@@ -88,9 +117,9 @@ you can read in any text editor:
                 generator="ImageSkeletonizer 1.1.0" created="2026-11-26T20:23:47-08:00">
     <isk:source file="drawing.png" width="1400" height="900" thresholdUsed="139" />
     <isk:raster autoThreshold="true" threshold="128" invert="false" blurSigma="0" fillHolesArea="64" minSpeckArea="12" />
-    <isk:vector minSpurLength="8" spurWidthFactor="2" ... smooth="true" smoothPasses="6" curveRounds="2" />
+    <isk:vector minSpurLength="8" spurWidthFactor="2" ... smooth="true" smoothPasses="6" fitTolerance="1" cornerAngle="60" />
     <isk:svg widthMm="120" strokeWidthMm="0.2" decimals="2" />
-    <isk:result paths="30" closedPaths="2" points="1664" />
+    <isk:result paths="30" closedPaths="2" nodes="178" manualEdits="3" />
   </isk:settings>
 </metadata>
 ```
@@ -110,7 +139,7 @@ From the command line the same works: `ImageSkeletonizer drawing.png previous-cu
 
 ## Project layout
 
-- `src/ImageSkeletonizer.Core` — image loading, thresholding, thinning, graph tracing, smoothing, SVG writer (no UI dependencies)
+- `src/ImageSkeletonizer.Core` — image loading, thresholding, thinning, graph tracing, smoothing, Bézier fitting and editing operations, SVG writer (no UI dependencies)
 - `src/ImageSkeletonizer` — Avalonia desktop app
 - `src/ImageSkeletonizer.Cli` — command-line front end
 - `tests/ImageSkeletonizer.Tests` — xUnit tests that check every line, crossing and ring comes out as the expected number of single paths

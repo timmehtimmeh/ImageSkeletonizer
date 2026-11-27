@@ -11,6 +11,7 @@ including lettering — becomes **one** path down its centre, not an outline wit
 ## Features
 
 - Drag & drop an image onto the window, or use **Open image…**
+- Drop an SVG exported earlier to reuse its settings on a new image (see below)
 - Automatic (Otsu) or manual threshold; inverted (light-on-dark) drawings; transparent PNGs are composited on white
 - Skeletonization to a 1-px centre line, then graph tracing into continuous strokes
 - Crossing lines (X, +, letters like *A*, *B*, *&*) continue straight through the crossing, so they stay
@@ -93,7 +94,18 @@ you can read in any text editor:
 </metadata>
 ```
 
-`SvgMetadata.Read(svgText)` in the core library parses this back into the option objects.
+### Reusing settings from an earlier cut
+
+Drag an SVG that this app exported onto the window, or use **Load settings…**. Only the **settings** are
+loaded, never the SVG's paths:
+
+- If an image is open, it is re-processed straight away with those settings.
+- If no image is open yet, the settings (including the output width) are applied to the next image you open or drop.
+- Dropping an image and an SVG together opens the image with the SVG's settings.
+
+From the command line the same works: `ImageSkeletonizer drawing.png previous-cut.svg`.
+
+`SvgMetadata.Read(svgText)` in the core library parses the settings back into the option objects.
 
 ## Project layout
 

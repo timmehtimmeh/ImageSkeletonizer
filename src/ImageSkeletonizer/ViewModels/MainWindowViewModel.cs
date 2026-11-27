@@ -25,6 +25,12 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
     private VectorOptions? _resultVector;
     private int? _resultThreshold;
 
+    // Set when settings were loaded from an SVG before any image: keep its output width for the next image.
+    private bool _keepWidthOnNextImage;
+
+    // One-off note shown in front of the next processing status (e.g. "Settings from x.svg applied").
+    private string? _pendingNote;
+
     public MainWindowViewModel()
     {
         _pipeline = _reprocess
@@ -196,8 +202,10 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
             _resultThreshold = null;
             ImageWidth = gray.Width;
             ImageHeight = gray.Height;
-            // Default physical size: the image at 96 dpi, capped to fit the H2D bed.
-            WidthMm = Math.Round(Math.Min(gray.Width * 25.4 / 96.0, 300), 1);
+            // Default physical size: the image at 96 dpi, capped to fit the H2D bed,
+            // unless the width was just taken from an SVG's saved settings.
+            if (!_keepWidthOnNextImage) WidthMm = Math.Round(Math.Min(gray.Width * 25.4 / 96.0, 300), 1);
+            _keepWidthOnNextImage = false;
             this.RaisePropertyChanged(nameof(HeightMm));
             HasImage = true;
             Reprocess();
@@ -226,6 +234,64 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
 
     public void ReportError(string message) => Status = message;
 
+    public static bool IsSvg(string path) => Path.GetExtension(path).Equals(".svg", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Opens an image, or for an .svg loads only its saved settings.</summary>
+    public Task OpenPathAsync(string path) => IsSvg(path) ? LoadSettingsFromSvgAsync(path) : LoadImageAsync(path);
+
+    /// <summary>
+    /// Reads the settings embedded in an SVG exported by this app and applies them. The SVG's paths are
+    /// never loaded: the settings are re-run on the current image, or used for the next image opened.
+    /// </summary>
+    public async Task LoadSettingsFromSvgAsync(string path)
+    {
+        string name = Path.GetFileName(path);
+        try
+        {
+            var text = await File.ReadAllTextAsync(path);
+            var settings = SvgMetadata.Read(text);
+            if (settings == null)
+            {
+                Status = $"{name} has no ImageSkeletonizer settings. Only SVGs exported by this app (v1.1.0 or later) contain them.";
+                return;
+            }
+
+            string origin = settings.SourceFile is { } src
+                ? $" (made from {src}{(settings.Created is { } c ? $", {c.LocalDateTime:g}" : "")})"
+                : "";
+            if (HasImage)
+            {
+                _pendingNote = $"Settings from {name}{origin} applied";
+                ApplySettings(settings);
+                Reprocess(); // in case every value was already identical
+            }
+            else
+            {
+                ApplySettings(settings);
+                _keepWidthOnNextImage = true;
+                Status = $"Loaded settings from {name}{origin}. Open or drop an image to apply them.";
+            }
+        }
+        catch (Exception ex)
+        {
+            Status = $"Could not read settings from {name}: {ex.Message}";
+        }
+    }
+
+    private void ApplySettings(ExportSettings s)
+    {
+        var r = s.Raster;
+        var v = s.Vector;
+        AutoThreshold = r.AutoThreshold; Threshold = r.Threshold; Invert = r.Invert; BlurSigma = r.BlurSigma;
+        FillHolesArea = r.FillHolesArea; MinSpeckArea = r.MinSpeckArea;
+        MinSpurLength = v.MinSpurLength; SpurWidthFactor = v.SpurWidthFactor; MergeJunctionFactor = v.MergeJunctionFactor;
+        JoinAtJunctions = v.JoinAtJunctions; JoinMaxTurnDegrees = v.JoinMaxTurnDegrees; MinStrokeLength = v.MinStrokeLength;
+        OptimizeOrder = v.OptimizeOrder; Smooth = v.Smooth; SmoothPasses = v.SmoothPasses;
+        SimplifyTolerance = v.SimplifyTolerance; CurveRounds = v.CurveRounds;
+        WidthMm = s.Svg.WidthMm;
+        StrokeWidthMm = s.Svg.StrokeWidthMm;
+    }
+
     private void Reprocess()
     {
         if (_gray != null) _reprocess.OnNext(Unit.Default);
@@ -233,14 +299,8 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
 
     private void ResetDefaults()
     {
-        var r = new RasterOptions();
-        var v = new VectorOptions();
-        AutoThreshold = r.AutoThreshold; Threshold = r.Threshold; Invert = r.Invert; BlurSigma = r.BlurSigma;
-        FillHolesArea = r.FillHolesArea; MinSpeckArea = r.MinSpeckArea;
-        MinSpurLength = v.MinSpurLength; SpurWidthFactor = v.SpurWidthFactor; MergeJunctionFactor = v.MergeJunctionFactor;
-        JoinAtJunctions = v.JoinAtJunctions; JoinMaxTurnDegrees = v.JoinMaxTurnDegrees; MinStrokeLength = v.MinStrokeLength;
-        OptimizeOrder = v.OptimizeOrder; Smooth = v.Smooth; SmoothPasses = v.SmoothPasses;
-        SimplifyTolerance = v.SimplifyTolerance; CurveRounds = v.CurveRounds;
+        // Output size is left alone; it depends on the image, not on the defaults.
+        ApplySettings(new ExportSettings { Svg = new SvgOptions { WidthMm = WidthMm, StrokeWidthMm = new SvgOptions().StrokeWidthMm } });
     }
 
     private RasterOptions CurrentRasterOptions() => new()
@@ -304,7 +364,9 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
                 _resultThreshold = raster.ThresholdUsed;
                 int closed = strokes.Count(s => s.Closed);
                 int points = strokes.Sum(s => s.Points.Count);
-                Status = $"{ImageWidth}×{ImageHeight}px · threshold {raster.ThresholdUsed} · {strokes.Count} paths " +
+                string note = _pendingNote != null ? _pendingNote + " · " : "";
+                _pendingNote = null;
+                Status = note + $"{ImageWidth}×{ImageHeight}px · threshold {raster.ThresholdUsed} · {strokes.Count} paths " +
                          $"({closed} closed) · {points:N0} points · {sw.ElapsedMilliseconds} ms";
                 IsBusy = false;
             });

@@ -16,10 +16,16 @@ public partial class App : Application
         {
             var vm = new MainWindowViewModel();
             desktop.MainWindow = new MainWindow { DataContext = vm };
-            // Allow "ImageSkeletonizer drawing.png" from the command line / "Open with".
-            if (desktop.Args is { Length: > 0 } args && File.Exists(args[0]))
-                _ = vm.LoadImageAsync(args[0]);
+            // Command line / "Open with": images are opened, .svg files only contribute their settings.
+            // e.g. ImageSkeletonizer drawing.png previous-cut.svg
+            if (desktop.Args is { Length: > 0 } args)
+                _ = OpenAllAsync(vm, args.Where(File.Exists).ToList());
         }
         base.OnFrameworkInitializationCompleted();
+    }
+
+    private static async Task OpenAllAsync(MainWindowViewModel vm, List<string> paths)
+    {
+        foreach (var p in paths) await vm.OpenPathAsync(p);
     }
 }

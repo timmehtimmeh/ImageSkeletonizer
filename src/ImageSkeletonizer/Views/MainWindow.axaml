@@ -22,6 +22,8 @@
       <DockPanel>
         <StackPanel Orientation="Horizontal" Spacing="8">
           <Button Name="OpenButton" Content="Open image…" Click="OnOpenClick" />
+          <Button Content="Load settings…" Click="OnLoadSettingsClick"
+                  ToolTip.Tip="Load the settings saved in an SVG exported by this app (you can also drag the SVG onto the window). Only the settings are loaded, not the paths." />
           <Button Name="ExportButton" Content="Export SVG…" Click="OnExportClick" IsEnabled="{Binding HasImage}" Classes="accent" />
           <Button Content="Fit" Click="OnFitClick" IsEnabled="{Binding HasImage}" ToolTip.Tip="Fit image to view (or double-click the preview)" />
         </StackPanel>
@@ -156,10 +158,15 @@
         <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="8">
           <TextBlock Text="Drop a drawing here" FontSize="24" HorizontalAlignment="Center" />
           <TextBlock Text="PNG or JPG line art · every line becomes one cut path" Opacity="0.65" HorizontalAlignment="Center" />
+          <TextBlock Text="Drop an SVG exported earlier to reuse its settings" Opacity="0.65" HorizontalAlignment="Center" />
         </StackPanel>
       </Border>
       <Border Name="DropOverlay" IsVisible="False" IsHitTestVisible="False" Background="#3340A0FF"
-              BorderBrush="#FF4080FF" BorderThickness="3" />
+              BorderBrush="#FF4080FF" BorderThickness="3">
+        <Border HorizontalAlignment="Center" VerticalAlignment="Center" Padding="16,10" CornerRadius="8" Background="#E0202838">
+          <TextBlock Name="DropOverlayText" Foreground="White" FontSize="16" />
+        </Border>
+      </Border>
     </Panel>
   </DockPanel>
 </Window>

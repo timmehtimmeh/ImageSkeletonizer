@@ -21,33 +21,61 @@ public partial class MainWindow : Window
 
     private MainWindowViewModel? Vm => DataContext as MainWindowViewModel;
 
-    private static string? FirstImagePath(DragEventArgs e)
+    private static bool IsImage(string path)
     {
+        var ext = Path.GetExtension(path).ToLowerInvariant();
+        return ext.Length > 1 && ImagePatterns.Any(p => p.EndsWith(ext));
+    }
+
+    /// <summary>First image and first SVG among the dragged files (either may be null).</summary>
+    private static (string? image, string? svg) DroppedPaths(DragEventArgs e)
+    {
+        string? image = null, svg = null;
         var files = e.DataTransfer.TryGetFiles();
-        if (files == null) return null;
+        if (files == null) return (null, null);
         foreach (var f in files)
         {
             var path = f.TryGetLocalPath();
             if (path == null) continue;
-            var ext = Path.GetExtension(path).ToLowerInvariant();
-            if (ImagePatterns.Any(p => p.EndsWith(ext))) return path;
+            if (svg == null && MainWindowViewModel.IsSvg(path)) svg = path;
+            else if (image == null && IsImage(path)) image = path;
         }
-        return null;
+        return (image, svg);
     }
 
     private void OnDragOver(object? sender, DragEventArgs e)
     {
-        bool ok = FirstImagePath(e) != null;
+        var (image, svg) = DroppedPaths(e);
+        bool ok = image != null || svg != null;
         e.DragEffects = ok ? DragDropEffects.Copy : DragDropEffects.None;
         DropOverlay.IsVisible = ok;
+        DropOverlayText.Text = image != null
+            ? (svg != null ? "Drop to apply the SVG's settings to this image" : "Drop to open this image")
+            : "Drop to load settings from this SVG (paths are not imported)";
         e.Handled = true;
     }
 
     private async void OnDrop(object? sender, DragEventArgs e)
     {
         DropOverlay.IsVisible = false;
-        var path = FirstImagePath(e);
-        if (path != null && Vm != null) await Vm.LoadImageAsync(path);
+        if (Vm is not { } vm) return;
+        var (image, svg) = DroppedPaths(e);
+        // An SVG only ever contributes its settings. Apply them first so a new image dropped
+        // together with it is processed with them straight away.
+        if (svg != null) await vm.LoadSettingsFromSvgAsync(svg);
+        if (image != null) await vm.LoadImageAsync(image);
+    }
+
+    private async void OnLoadSettingsClick(object? sender, RoutedEventArgs e)
+    {
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Load settings from an exported SVG",
+            AllowMultiple = false,
+            FileTypeFilter = new[] { new FilePickerFileType("SVG exported by ImageSkeletonizer") { Patterns = new[] { "*.svg" }, MimeTypes = new[] { "image/svg+xml" } } },
+        });
+        var path = files.FirstOrDefault()?.TryGetLocalPath();
+        if (path != null && Vm != null) await Vm.LoadSettingsFromSvgAsync(path);
     }
 
     private async void OnOpenClick(object? sender, RoutedEventArgs e)

@@ -104,6 +104,7 @@ After tracing you can fix up any path in the preview before exporting.
 | Show a node's handles | Click the node. Its blue handles (and the facing handles of its neighbours) appear. |
 | Move a node | Drag it. Its handles move with it. |
 | Join two lines | Drag an end node onto the end of another line (a green ring shows the snap) and let go: they become one line with a corner where they meet. Drop it on the other end of its own line to close the shape. Other nodes dropped on a node snap exactly onto it. |
+| Attach to the middle of a line | Drag an end node onto the middle of another line: it attaches exactly there (a node is added on that line) and the two stay separate cuts. Hold **Shift** while dropping to *split & continue*: the other line is split there and your line carries on along whichever half continues straightest, as one cut (the other half stays a separate cut). A label next to the cursor shows what will happen. |
 | Reshape a curve | Drag a blue handle. On a smooth node the opposite handle turns with it; hold **Alt** to move one handle on its own (the node becomes a corner). |
 | Add a node | Double-click on a path. The curve's shape is unchanged. |
 | Delete a node | Select it, press **Delete** (or **Delete node**). The curve is refitted across the gap. |

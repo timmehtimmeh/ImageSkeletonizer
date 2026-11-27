@@ -135,6 +135,7 @@ public sealed class PreviewCanvas : Control
     public BezierPath? SelectedPath => _selPath;
     public bool HasSelectedNode => _selPath != null && _selNode >= 0 && _selNode < _selPath.Nodes.Count;
     public NodeKind? SelectedNodeKind => HasSelectedNode ? _selPath!.Nodes[_selNode].Kind : null;
+    public bool SelectedNodeIsEnd => HasSelectedNode && !_selPath!.Closed && (_selNode == 0 || _selNode == _selPath.Nodes.Count - 1);
 
     // ------------------------------------------------------------------ geometry cache
 
@@ -457,6 +458,8 @@ public sealed class PreviewCanvas : Control
         base.OnPointerMoved(e);
         var screen = e.GetPosition(this);
         var img = ToImage(screen);
+        _cursorScreen = screen;
+        _shiftHeld = (e.KeyModifiers & KeyModifiers.Shift) != 0;
 
         if (_drag == DragMode.None)
         {
@@ -537,7 +540,7 @@ public sealed class PreviewCanvas : Control
 
         if (_editStarted)
         {
-            if (mode == DragMode.Node) ApplyNodeSnap();
+            if (mode == DragMode.Node) ApplyNodeSnap((e.KeyModifiers & KeyModifiers.Shift) != 0);
             _nodeSnap = default;
             RaiseEditCompleted();
             SelectionChanged?.Invoke(this, EventArgs.Empty); // node kind may have changed (Alt+drag)
@@ -1107,16 +1110,41 @@ public sealed class PreviewCanvas : Control
             if (DrawMode) DrawDraftOverlay(context, s);
             DrawSuggestion(context, s);
         }
-        if (ShowPaths) DrawSuggestionLabel(context);
+        if (ShowPaths)
+        {
+            DrawSuggestionLabel(context);
+            DrawNodeSnapLabel(context);
+        }
     }
 
     // ------------------------------------------------------------------ joining lines by dragging nodes
 
-    private enum NodeSnapKind { None, Join, Close, Snap }
+    private enum NodeSnapKind { None, Join, Close, Snap, Attach }
 
-    private readonly record struct NodeSnap(NodeSnapKind Kind, BezierPath? Target, int TargetNode, Vec2 Pos);
+    /// <param name="TargetNode">Node of the target path, or -1 when attaching to a point on a segment.</param>
+    private readonly record struct NodeSnap(NodeSnapKind Kind, BezierPath? Target, int TargetNode, Vec2 Pos, int Segment = -1, double T = 0);
 
     private NodeSnap _nodeSnap;
+    private bool _shiftHeld;
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        UpdateShift((e.KeyModifiers & KeyModifiers.Shift) != 0 || e.Key is Key.LeftShift or Key.RightShift);
+    }
+
+    protected override void OnKeyUp(KeyEventArgs e)
+    {
+        base.OnKeyUp(e);
+        UpdateShift((e.KeyModifiers & KeyModifiers.Shift) != 0 && e.Key is not (Key.LeftShift or Key.RightShift));
+    }
+
+    private void UpdateShift(bool held)
+    {
+        if (held == _shiftHeld) return;
+        _shiftHeld = held;
+        if (_drag == DragMode.Node && _nodeSnap.Kind == NodeSnapKind.Attach) InvalidateVisual();
+    }
 
     /// <summary>
     /// While dragging a node: an end node over another line's end joins the two lines; over its own line's other end
@@ -1146,17 +1174,34 @@ public sealed class PreviewCanvas : Control
             {
                 bool qEnd = !q.Closed && (j == 0 || j == q.Nodes.Count - 1);
                 double d = Vec2.Distance(pos, q.Nodes[j].Pos);
-                // Prefer joining end to end over a plain snap.
+                // Prefer joining end to end over the other options.
                 if (isEnd && qEnd && q.Nodes.Count >= 2) d -= tol * 0.5;
                 if (d > bestD) continue;
                 bestD = d;
-                best = new NodeSnap(isEnd && qEnd && q.Nodes.Count >= 2 ? NodeSnapKind.Join : NodeSnapKind.Snap, q, j, q.Nodes[j].Pos);
+                var kind = !isEnd ? NodeSnapKind.Snap
+                    : qEnd && q.Nodes.Count >= 2 ? NodeSnapKind.Join
+                    : NodeSnapKind.Attach; // an end dropped on a node in the middle of another line
+                best = new NodeSnap(kind, q, j, q.Nodes[j].Pos);
             }
+        }
+        if (best.Kind != NodeSnapKind.None || !isEnd) return best;
+
+        // An end dropped on the middle of another line's curve: attach there.
+        double bestSeg = tol;
+        foreach (var q in Paths)
+        {
+            if (q == p || q.SegmentCount == 0) continue;
+            if (!Entry(q).Bounds.Inflate(tol).Contains(new Point(pos.X, pos.Y))) continue;
+            var (seg, t, d) = q.Nearest(pos);
+            if (seg < 0 || d > bestSeg) continue;
+            bestSeg = d;
+            var (p0, p1, p2, p3) = q.Segment(seg);
+            best = new NodeSnap(NodeSnapKind.Attach, q, -1, BezierPath.Eval(p0, p1, p2, p3, t), seg, t);
         }
         return best;
     }
 
-    private void ApplyNodeSnap()
+    private void ApplyNodeSnap(bool splitAndContinue)
     {
         var snap = FindNodeSnap();
         if (snap.Kind == NodeSnapKind.None || !HasSelectedNode || Paths == null) return;
@@ -1211,16 +1256,66 @@ public sealed class PreviewCanvas : Control
             case NodeSnapKind.Snap:
                 _cache.Remove(p);
                 break;
+            case NodeSnapKind.Attach:
+            {
+                var q = snap.Target!;
+                // Make sure there is a node on the other line exactly where the end landed.
+                int k = snap.TargetNode >= 0 ? snap.TargetNode : q.InsertNode(snap.Segment, snap.T);
+                p.Nodes[i].MoveBy(q.Nodes[k].Pos - p.Nodes[i].Pos);
+                if (!splitAndContinue)
+                {
+                    // Attach: the two lines meet exactly at a shared point but stay separate cuts.
+                    _cache.Remove(p);
+                    _cache.Remove(q);
+                    break;
+                }
+                // Shift: split the other line there and carry on along its straighter half.
+                var (joined, rest) = PathOps.SplitAndContinue(p, pEndIsLast: i == p.Nodes.Count - 1, q, k);
+                int at = Math.Min(Paths.IndexOf(p), Paths.IndexOf(q));
+                Paths.Remove(p);
+                Paths.Remove(q);
+                at = Math.Clamp(at, 0, Paths.Count);
+                Paths.Insert(at, joined);
+                if (rest != null) Paths.Insert(at + 1, rest);
+                _cache.Clear();
+                _selPath = joined;
+                _selNode = p.Nodes.Count - 1; // the junction node in the joined line
+                break;
+            }
         }
         InvalidateVisual();
+    }
+
+    private void DrawCursorLabel(DrawingContext ctx, string text, Color background)
+    {
+        var ft = new FormattedText(text, System.Globalization.CultureInfo.CurrentCulture,
+            FlowDirection.LeftToRight, Typeface.Default, 12, Brushes.White);
+        var pos = new Point(_cursorScreen.X + 14, _cursorScreen.Y + 16);
+        ctx.DrawRectangle(new SolidColorBrush(background), null, new Rect(pos.X - 5, pos.Y - 3, ft.Width + 10, ft.Height + 6), 4, 4);
+        ctx.DrawText(ft, pos);
+    }
+
+    private void DrawNodeSnapLabel(DrawingContext ctx)
+    {
+        if (_drag != DragMode.Node || _nodeSnap.Kind == NodeSnapKind.None) return;
+        var (text, color) = _nodeSnap.Kind switch
+        {
+            NodeSnapKind.Join => ("Join lines", Color.FromArgb(225, 0, 130, 60)),
+            NodeSnapKind.Close => ("Close shape", Color.FromArgb(225, 0, 130, 60)),
+            NodeSnapKind.Attach when _shiftHeld => ("Split & continue", Color.FromArgb(230, 210, 100, 0)),
+            NodeSnapKind.Attach => ("Attach  (Shift: split & continue)", Color.FromArgb(225, 0, 130, 60)),
+            _ => ("Snap to node", Color.FromArgb(225, 0, 130, 60)),
+        };
+        DrawCursorLabel(ctx, text, color);
     }
 
     private void DrawEditOverlay(DrawingContext ctx, BezierPath p, double s)
     {
         if (_nodeSnap.Kind != NodeSnapKind.None)
         {
-            // Green ring: drop here to join (or close / snap).
-            ctx.DrawEllipse(null, new Pen(StartBrush, 2.5 * s), P(_nodeSnap.Pos), 10 * s, 10 * s);
+            // Ring where the node will land: green = join/attach/snap, orange = split & continue (Shift).
+            var ring = _nodeSnap.Kind == NodeSnapKind.Attach && _shiftHeld ? NodeSelected : StartBrush;
+            ctx.DrawEllipse(null, new Pen(ring, 2.5 * s), P(_nodeSnap.Pos), 10 * s, 10 * s);
         }
         // Start marker so the cut direction stays visible while editing.
         if (p.Nodes.Count > 0) ctx.DrawEllipse(null, new Pen(StartBrush, 2 * s), P(p.Start), 9 * s, 9 * s);

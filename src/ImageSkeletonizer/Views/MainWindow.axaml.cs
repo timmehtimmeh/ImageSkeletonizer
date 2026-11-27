@@ -44,6 +44,7 @@ public partial class MainWindow : Window
     private const string HintNone = "Click a path to edit it · hover near a part of the drawing with no line to get a suggested line, click to add it · double-click a path to add a node";
     private const string HintPath = "Click a node to show its handles · drag nodes to move them · double-click the path to add a node · Shift+Del deletes the path";
     private const string HintDraw = "Drag to draw freehand · click next to an untraced line to add the suggested line · or click point to point, then double-click / Enter / right-click to finish · start or end on a line's end to continue it · click the first point to close · Backspace removes a point · Esc stops";
+    private const string HintNodeEnd = "Drag this end onto another line's end to join them, onto the middle of a line to attach to it (hold Shift to split that line and continue along it) · Del deletes";
     private const string HintNode = "Drag the node or its blue handles · Alt+drag a handle for a sharp corner · double-click toggles smooth/corner · Del deletes · Ctrl+click at an end extends the path";
 
     private void UpdateEditButtons()
@@ -55,7 +56,7 @@ public partial class MainWindow : Window
         CornerNodeButton.IsEnabled = node && kind != NodeKind.Corner;
         DeleteNodeButton.IsEnabled = node;
         DeletePathButton.IsEnabled = path;
-        EditHint.Text = Preview.DrawMode ? HintDraw : node ? HintNode : path ? HintPath : HintNone;
+        EditHint.Text = Preview.DrawMode ? HintDraw : node ? (Preview.SelectedNodeIsEnd ? HintNodeEnd : HintNode) : path ? HintPath : HintNone;
         ToolTip.SetTip(EditHint, EditHint.Text);
         if (Preview.DrawMode)
         {

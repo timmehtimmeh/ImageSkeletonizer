@@ -557,3 +557,65 @@ public class EditTrackingTests
         Assert.False(PathCoverage.IsCoveredBy(partly, traced, null));
     }
 }
+
+public class PathOpsTests
+{
+    private static BezierPath Line(params (double x, double y)[] pts) =>
+        BezierPath.FromPolyline(pts.Select(p => new Vec2(p.x, p.y)), false);
+
+    [Fact]
+    public void SplitContinuesIntoTheStraighterHalf()
+    {
+        // q runs left to right; p comes down and to the right, meeting q in the middle.
+        var q = Line((0, 0), (100, 0));
+        int k = q.InsertNode(0, 0.5);
+        var p = Line((20, -30), (50, 0));
+        var (joined, rest) = PathOps.SplitAndContinue(p, pEndIsLast: true, q, k);
+
+        Assert.Equal(new Vec2(20, -30), joined.Start);
+        Assert.Equal(new Vec2(100, 0), joined.End);       // carried on to the right
+        Assert.NotNull(rest);
+        Assert.Equal(new Vec2(0, 0), rest!.Start);         // the left half stays, in q's direction
+        Assert.Equal(new Vec2(50, 0), rest.End);
+        Assert.Equal(NodeKind.Corner, joined.Nodes[1].Kind);
+    }
+
+    [Fact]
+    public void SplitWorksFromEitherEndAndEitherDirection()
+    {
+        var q = Line((0, 0), (100, 0));
+        int k = q.InsertNode(0, 0.5);
+        // p's *first* node touches q, coming from the lower right going left.
+        var p = Line((50, 0), (90, 30));
+        var (joined, rest) = PathOps.SplitAndContinue(p, pEndIsLast: false, q, k);
+        Assert.Equal(new Vec2(90, 30), joined.Start);
+        Assert.Equal(new Vec2(0, 0), joined.End);
+        Assert.Equal(new Vec2(100, 0), rest!.End);
+    }
+
+    [Fact]
+    public void SplittingALoopUsesItAllUp()
+    {
+        var square = BezierPath.FromPolyline(new[] { new Vec2(0, 0), new Vec2(100, 0), new Vec2(100, 100), new Vec2(0, 100) }, true);
+        int k = square.InsertNode(0, 0.5); // middle of the top edge (50, 0)
+        var p = Line((20, -30), (50, 0));
+        var (joined, rest) = PathOps.SplitAndContinue(p, true, square, k);
+        Assert.Null(rest);
+        Assert.False(joined.Closed);
+        Assert.Equal(new Vec2(50, 0), joined.End);          // went all the way round
+        Assert.Equal(new Vec2(100, 0), joined.Nodes[2].Pos); // turned right first (straighter)
+        Assert.Equal(7, joined.Nodes.Count); // p's start, junction, 4 corners, junction again
+    }
+
+    [Fact]
+    public void AddedFlagOnlyIfBothWereAdded()
+    {
+        var q = Line((0, 0), (100, 0));
+        int k = q.InsertNode(0, 0.5);
+        var p = Line((20, -30), (50, 0));
+        p.UserAdded = true;
+        Assert.False(PathOps.SplitAndContinue(p, true, q.Clone(), k).Joined.UserAdded);
+        q.UserAdded = true;
+        Assert.True(PathOps.SplitAndContinue(p, true, q, k).Joined.UserAdded);
+    }
+}

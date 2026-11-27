@@ -1,0 +1,47 @@
+using System.Diagnostics;
+using System.Globalization;
+using ImageSkeletonizer.Core;
+
+// Minimal command-line front end, handy for batch conversion and scripting.
+// Usage: imgskel input.png [output.svg] [--width-mm 100] [--no-smooth] [--no-join] [--invert] [--threshold N]
+if (args.Length == 0 || args[0] is "-h" or "--help")
+{
+    Console.WriteLine("Usage: imgskel <input image> [output.svg] [options]");
+    Console.WriteLine("  --width-mm <mm>      physical width of the SVG (default 100)");
+    Console.WriteLine("  --threshold <0-255>  manual threshold (default: automatic/Otsu)");
+    Console.WriteLine("  --invert             light lines on a dark background");
+    Console.WriteLine("  --blur <sigma>       pre-blur in px (default 0)");
+    Console.WriteLine("  --spur <px>          prune side branches shorter than this (default 8)");
+    Console.WriteLine("  --no-smooth          output the raw traced pixel paths");
+    Console.WriteLine("  --no-join            don't join strokes through junctions");
+    return 0;
+}
+
+string input = args[0];
+string output = args.Length > 1 && !args[1].StartsWith("--") ? args[1] : Path.ChangeExtension(input, ".svg");
+var ro = new RasterOptions();
+var vo = new VectorOptions();
+var so = new SvgOptions();
+for (int i = 1; i < args.Length; i++)
+{
+    double Next() => double.Parse(args[++i], CultureInfo.InvariantCulture);
+    switch (args[i])
+    {
+        case "--width-mm": so = so with { WidthMm = Next() }; break;
+        case "--threshold": ro = ro with { AutoThreshold = false, Threshold = (int)Next() }; break;
+        case "--invert": ro = ro with { Invert = true }; break;
+        case "--blur": ro = ro with { BlurSigma = Next() }; break;
+        case "--spur": vo = vo with { MinSpurLength = Next() }; break;
+        case "--no-smooth": vo = vo with { Smooth = false }; break;
+        case "--no-join": vo = vo with { JoinAtJunctions = false }; break;
+    }
+}
+
+var sw = Stopwatch.StartNew();
+var img = GrayImage.Load(input);
+var raster = Raster.Process(img, ro);
+var strokes = Vectorizer.Vectorize(raster, vo);
+File.WriteAllText(output, SvgWriter.Write(strokes, raster.Width, raster.Height, so));
+Console.WriteLine($"{img.Width}x{img.Height}, threshold {raster.ThresholdUsed}: {strokes.Count} strokes " +
+                  $"({strokes.Count(s => s.Closed)} closed), {strokes.Sum(s => s.Points.Count)} points, {sw.ElapsedMilliseconds} ms -> {output}");
+return 0;

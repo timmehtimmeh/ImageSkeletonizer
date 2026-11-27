@@ -1,0 +1,50 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{3BA521E1-3620-4697-B472-558087820668}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ImageSkeletonizer.Core", "src\ImageSkeletonizer.Core\ImageSkeletonizer.Core.csproj", "{AB2CF08E-291A-4503-87D9-A3CC0593D95F}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ImageSkeletonizer.Cli", "src\ImageSkeletonizer.Cli\ImageSkeletonizer.Cli.csproj", "{504944DC-A837-4A45-9F5B-1EB8F1B0B367}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{658488EB-9CA1-45DB-B048-13828CF13D95}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ImageSkeletonizer.Tests", "tests\ImageSkeletonizer.Tests\ImageSkeletonizer.Tests.csproj", "{BB7F0FC8-F0EB-4C4E-8AC2-7C04E00E0FC1}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ImageSkeletonizer", "src\ImageSkeletonizer\ImageSkeletonizer.csproj", "{F3FD71C6-368E-4883-996E-3D897C4C730E}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{AB2CF08E-291A-4503-87D9-A3CC0593D95F}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{AB2CF08E-291A-4503-87D9-A3CC0593D95F}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{AB2CF08E-291A-4503-87D9-A3CC0593D95F}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{AB2CF08E-291A-4503-87D9-A3CC0593D95F}.Release|Any CPU.Build.0 = Release|Any CPU
+		{504944DC-A837-4A45-9F5B-1EB8F1B0B367}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{504944DC-A837-4A45-9F5B-1EB8F1B0B367}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{504944DC-A837-4A45-9F5B-1EB8F1B0B367}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{504944DC-A837-4A45-9F5B-1EB8F1B0B367}.Release|Any CPU.Build.0 = Release|Any CPU
+		{BB7F0FC8-F0EB-4C4E-8AC2-7C04E00E0FC1}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{BB7F0FC8-F0EB-4C4E-8AC2-7C04E00E0FC1}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{BB7F0FC8-F0EB-4C4E-8AC2-7C04E00E0FC1}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{BB7F0FC8-F0EB-4C4E-8AC2-7C04E00E0FC1}.Release|Any CPU.Build.0 = Release|Any CPU
+		{F3FD71C6-368E-4883-996E-3D897C4C730E}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{F3FD71C6-368E-4883-996E-3D897C4C730E}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{F3FD71C6-368E-4883-996E-3D897C4C730E}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{F3FD71C6-368E-4883-996E-3D897C4C730E}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{AB2CF08E-291A-4503-87D9-A3CC0593D95F} = {3BA521E1-3620-4697-B472-558087820668}
+		{504944DC-A837-4A45-9F5B-1EB8F1B0B367} = {3BA521E1-3620-4697-B472-558087820668}
+		{BB7F0FC8-F0EB-4C4E-8AC2-7C04E00E0FC1} = {658488EB-9CA1-45DB-B048-13828CF13D95}
+		{F3FD71C6-368E-4883-996E-3D897C4C730E} = {3BA521E1-3620-4697-B472-558087820668}
+	EndGlobalSection
+EndGlobal

@@ -1,0 +1,164 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:vm="using:ImageSkeletonizer.ViewModels"
+        xmlns:c="using:ImageSkeletonizer.Controls"
+        mc:Ignorable="d" d:DesignWidth="1200" d:DesignHeight="800"
+        x:Class="ImageSkeletonizer.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Title="Image Skeletonizer – single-line SVG for cutters"
+        Width="1280" Height="840" MinWidth="900" MinHeight="560"
+        DragDrop.AllowDrop="True">
+
+  <Design.DataContext>
+    <vm:MainWindowViewModel />
+  </Design.DataContext>
+
+  <DockPanel>
+    <!-- Toolbar -->
+    <Border DockPanel.Dock="Top" Padding="10,8" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+      <DockPanel>
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <Button Name="OpenButton" Content="Open image…" Click="OnOpenClick" />
+          <Button Name="ExportButton" Content="Export SVG…" Click="OnExportClick" IsEnabled="{Binding HasImage}" Classes="accent" />
+          <Button Content="Fit" Click="OnFitClick" IsEnabled="{Binding HasImage}" ToolTip.Tip="Fit image to view (or double-click the preview)" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="14" HorizontalAlignment="Right" VerticalAlignment="Center">
+          <TextBlock Text="Show:" VerticalAlignment="Center" Opacity="0.7" />
+          <CheckBox Content="Original" IsChecked="{Binding ShowOriginal}" />
+          <CheckBox Content="Ink mask" IsChecked="{Binding ShowBinary}" />
+          <CheckBox Content="Skeleton px" IsChecked="{Binding ShowSkeleton}" />
+          <CheckBox Content="Paths" IsChecked="{Binding ShowPaths}" />
+          <CheckBox Content="Color each path" IsChecked="{Binding ColorStrokes}" />
+          <CheckBox Content="Start/end marks" IsChecked="{Binding ShowEndpoints}" />
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <!-- Status bar -->
+    <Border DockPanel.Dock="Bottom" Padding="10,5" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+      <DockPanel>
+        <ProgressBar DockPanel.Dock="Right" IsIndeterminate="True" Width="120" IsVisible="{Binding IsBusy}" />
+        <TextBlock Text="{Binding Status}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+      </DockPanel>
+    </Border>
+
+    <!-- Settings panel -->
+    <Border DockPanel.Dock="Left" Width="370" BorderThickness="0,0,1,0" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+      <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="14,4,14,16">
+
+          <TextBlock Classes="section" Text="1 · Ink detection" />
+          <CheckBox Content="Automatic threshold (Otsu)" IsChecked="{Binding AutoThreshold}" />
+          <Grid ColumnDefinitions="*,Auto" Margin="0,4">
+            <TextBlock Text="Threshold (0–255)" VerticalAlignment="Center" />
+            <NumericUpDown Grid.Column="1" Value="{Binding Threshold}" Minimum="0" Maximum="255" Increment="5"
+                           FormatString="0" IsEnabled="{Binding !AutoThreshold}" />
+          </Grid>
+          <CheckBox Content="Light lines on dark background" IsChecked="{Binding Invert}" />
+          <Grid ColumnDefinitions="*,Auto" Margin="0,4">
+            <TextBlock Text="Pre-blur (px)" VerticalAlignment="Center" />
+            <NumericUpDown Grid.Column="1" Value="{Binding BlurSigma}" Minimum="0" Maximum="10" Increment="0.25" FormatString="0.00" />
+          </Grid>
+          <TextBlock Classes="hint" Text="Softens ragged or noisy edges. Leave at 0 for fine pen lines." />
+          <Grid ColumnDefinitions="*,Auto" Margin="0,4">
+            <TextBlock Text="Fill holes under (px²)" VerticalAlignment="Center" />
+            <NumericUpDown Grid.Column="1" Value="{Binding FillHolesArea}" Minimum="0" Maximum="100000" Increment="16" FormatString="0" />
+          </Grid>
+          <TextBlock Classes="hint" Text="Gaps inside a stroke would turn into a small loop (a doubled cut). Raise this for patchy marker strokes; lower it if tiny closed letters such as 'e' or 'o' get filled." />
+          <Grid ColumnDefinitions="*,Auto" Margin="0,4">
+            <TextBlock Text="Ignore specks under (px²)" VerticalAlignment="Center" />
+            <NumericUpDown Grid.Column="1" Value="{Binding MinSpeckArea}" Minimum="0" Maximum="100000" Increment="4" FormatString="0" />
+          </Grid>
+
+          <TextBlock Classes="section" Text="2 · Line tracing" />
+          <Grid ColumnDefinitions="*,Auto" Margin="0,4">
+            <TextBlock Text="Prune branches under (px)" VerticalAlignment="Center" />
+            <NumericUpDown Grid.Column="1" Value="{Binding MinSpurLength}" Minimum="0" Maximum="500" Increment="1" FormatString="0.#" />
+          </Grid>
+          <Grid ColumnDefinitions="*,Auto" Margin="0,4">
+            <TextBlock Text="…or under × stroke width" VerticalAlignment="Center" />
+            <NumericUpDown Grid.Column="1" Value="{Binding SpurWidthFactor}" Minimum="0" Maximum="10" Increment="0.1" FormatString="0.0" />
+          </Grid>
+          <TextBlock Classes="hint" Text="Removes the little forks that thinning leaves at line ends and corners of thick strokes." />
+          <Grid ColumnDefinitions="*,Auto" Margin="0,4">
+            <TextBlock Text="Merge crossings within × width" VerticalAlignment="Center" />
+            <NumericUpDown Grid.Column="1" Value="{Binding MergeJunctionFactor}" Minimum="0" Maximum="10" Increment="0.25" FormatString="0.00" />
+          </Grid>
+          <CheckBox Content="Continue paths straight through crossings" IsChecked="{Binding JoinAtJunctions}" />
+          <Grid ColumnDefinitions="*,Auto" Margin="0,4">
+            <TextBlock Text="Max bend to continue (°)" VerticalAlignment="Center" />
+            <NumericUpDown Grid.Column="1" Value="{Binding JoinMaxTurnDegrees}" Minimum="0" Maximum="180" Increment="5" FormatString="0"
+                           IsEnabled="{Binding JoinAtJunctions}" />
+          </Grid>
+          <Grid ColumnDefinitions="*,Auto" Margin="0,4">
+            <TextBlock Text="Drop paths under (px)" VerticalAlignment="Center" />
+            <NumericUpDown Grid.Column="1" Value="{Binding MinStrokeLength}" Minimum="0" Maximum="1000" Increment="1" FormatString="0.#" />
+          </Grid>
+          <CheckBox Content="Optimize cut order (less travel)" IsChecked="{Binding OptimizeOrder}" />
+
+          <TextBlock Classes="section" Text="3 · Smoothing" />
+          <CheckBox Content="Smooth lines" IsChecked="{Binding Smooth}" />
+          <Grid ColumnDefinitions="*,Auto" Margin="0,4">
+            <TextBlock Text="Smoothing strength" VerticalAlignment="Center" />
+            <NumericUpDown Grid.Column="1" Value="{Binding SmoothPasses}" Minimum="0" Maximum="60" Increment="1" FormatString="0"
+                           IsEnabled="{Binding Smooth}" />
+          </Grid>
+          <Grid ColumnDefinitions="*,Auto" Margin="0,4">
+            <TextBlock Text="Curve rounding passes" VerticalAlignment="Center" />
+            <NumericUpDown Grid.Column="1" Value="{Binding CurveRounds}" Minimum="0" Maximum="5" Increment="1" FormatString="0"
+                           IsEnabled="{Binding Smooth}" />
+          </Grid>
+          <Grid ColumnDefinitions="*,Auto" Margin="0,4">
+            <TextBlock Text="Simplify tolerance (px)" VerticalAlignment="Center" />
+            <NumericUpDown Grid.Column="1" Value="{Binding SimplifyTolerance}" Minimum="0" Maximum="20" Increment="0.1" FormatString="0.0#" />
+          </Grid>
+          <TextBlock Classes="hint" Text="Strength removes pixel stair-steps without shrinking shapes; rounding softens corners; simplify drops points that are within the tolerance of a straight line." />
+
+          <TextBlock Classes="section" Text="4 · SVG export" />
+          <Grid ColumnDefinitions="*,Auto" Margin="0,4">
+            <TextBlock Text="Output width (mm)" VerticalAlignment="Center" />
+            <NumericUpDown Grid.Column="1" Value="{Binding WidthMm}" Minimum="1" Maximum="2000" Increment="5" FormatString="0.##" />
+          </Grid>
+          <Grid ColumnDefinitions="*,Auto" Margin="0,4">
+            <TextBlock Text="Output height (mm)" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="1" Text="{Binding HeightMm, StringFormat={}{0:0.##}}" VerticalAlignment="Center" Margin="0,0,12,0" />
+          </Grid>
+          <Grid ColumnDefinitions="*,Auto" Margin="0,4">
+            <TextBlock Text="Line width in file (mm)" VerticalAlignment="Center" />
+            <NumericUpDown Grid.Column="1" Value="{Binding StrokeWidthMm}" Minimum="0.01" Maximum="5" Increment="0.05" FormatString="0.0#" />
+          </Grid>
+
+          <Button Content="Reset to defaults" Command="{Binding ResetDefaultsCommand}" Margin="0,16,0,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+        </StackPanel>
+      </ScrollViewer>
+    </Border>
+
+    <!-- Preview -->
+    <Panel Name="PreviewHost" Background="{DynamicResource SystemControlBackgroundAltHighBrush}">
+      <c:PreviewCanvas Name="Preview"
+                       Original="{Binding OriginalBitmap}"
+                       Binary="{Binding BinaryBitmap}"
+                       Skeleton="{Binding SkeletonBitmap}"
+                       Strokes="{Binding Strokes}"
+                       ImageWidth="{Binding ImageWidth}"
+                       ImageHeight="{Binding ImageHeight}"
+                       ShowOriginal="{Binding ShowOriginal}"
+                       ShowBinary="{Binding ShowBinary}"
+                       ShowSkeleton="{Binding ShowSkeleton}"
+                       ShowPaths="{Binding ShowPaths}"
+                       ColorStrokes="{Binding ColorStrokes}"
+                       ShowEndpoints="{Binding ShowEndpoints}" />
+      <Border Name="DropHint" IsVisible="{Binding !HasImage}" IsHitTestVisible="False"
+              Margin="40" CornerRadius="12" BorderThickness="2" BorderBrush="{DynamicResource SystemControlForegroundBaseMediumLowBrush}">
+        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="8">
+          <TextBlock Text="Drop a drawing here" FontSize="24" HorizontalAlignment="Center" />
+          <TextBlock Text="PNG or JPG line art · every line becomes one cut path" Opacity="0.65" HorizontalAlignment="Center" />
+        </StackPanel>
+      </Border>
+      <Border Name="DropOverlay" IsVisible="False" IsHitTestVisible="False" Background="#3340A0FF"
+              BorderBrush="#FF4080FF" BorderThickness="3" />
+    </Panel>
+  </DockPanel>
+</Window>

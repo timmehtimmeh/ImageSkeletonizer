@@ -503,6 +503,7 @@ public sealed class PreviewCanvas : Control
                 if (!_editStarted) { StartEdit("Move node"); _editStarted = true; }
                 _selPath!.Nodes[_selNode].MoveBy(img - _dragLastImage);
                 _dragLastImage = img;
+                _nodeSnap = FindNodeSnap();
                 Invalidate(_selPath);
                 break;
 
@@ -536,6 +537,8 @@ public sealed class PreviewCanvas : Control
 
         if (_editStarted)
         {
+            if (mode == DragMode.Node) ApplyNodeSnap();
+            _nodeSnap = default;
             RaiseEditCompleted();
             SelectionChanged?.Invoke(this, EventArgs.Empty); // node kind may have changed (Alt+drag)
         }
@@ -635,7 +638,7 @@ public sealed class PreviewCanvas : Control
         {
             StartEdit("New path");
             RemoveIfDegenerate(_selPath);
-            var np = new BezierPath(new List<BezierNode> { new(img, NodeKind.Corner) }, false);
+            var np = new BezierPath(new List<BezierNode> { new(img, NodeKind.Corner) }, false) { UserAdded = true };
             Paths.Add(np);
             Select(np, 0);
             Invalidate(np);
@@ -726,6 +729,7 @@ public sealed class PreviewCanvas : Control
     {
         if (Paths == null) return;
         StartEdit("Add suggested line");
+        path.UserAdded = true;
         Paths.Add(path);
         _selPath = path;
         _selNode = -1;
@@ -904,6 +908,10 @@ public sealed class PreviewCanvas : Control
 
         var nodes = BuildDraftNodes();
         var startTarget = _extendTarget;
+        // The result only counts as an added line (kept on re-trace) if everything in it was added by the user.
+        // Merged into a traced line, it becomes part of that traced line and is replaced on a re-trace
+        // (the app asks before doing that).
+        bool allAdded = (startTarget?.Path.UserAdded ?? true) && (endTarget?.Path.UserAdded ?? true);
         CancelDraft();
         if (nodes.Count < 2) return false;
 
@@ -955,7 +963,7 @@ public sealed class PreviewCanvas : Control
             combined[0].In = combined[0].Pos;
             combined[^1].Out = combined[^1].Pos;
         }
-        var path = new BezierPath(combined, closed);
+        var path = new BezierPath(combined, closed) { UserAdded = allAdded };
         Paths.Insert(Math.Clamp(insertAt, 0, Paths.Count), path);
         _cache.Clear();
         _selPath = path;
@@ -1102,8 +1110,118 @@ public sealed class PreviewCanvas : Control
         if (ShowPaths) DrawSuggestionLabel(context);
     }
 
+    // ------------------------------------------------------------------ joining lines by dragging nodes
+
+    private enum NodeSnapKind { None, Join, Close, Snap }
+
+    private readonly record struct NodeSnap(NodeSnapKind Kind, BezierPath? Target, int TargetNode, Vec2 Pos);
+
+    private NodeSnap _nodeSnap;
+
+    /// <summary>
+    /// While dragging a node: an end node over another line's end joins the two lines; over its own line's other end
+    /// it closes the shape; any other node over another node just snaps exactly onto it.
+    /// </summary>
+    private NodeSnap FindNodeSnap()
+    {
+        if (!HasSelectedNode || Paths == null) return default;
+        var p = _selPath!;
+        int i = _selNode;
+        var pos = p.Nodes[i].Pos;
+        double tol = HitRadiusPx / _zoom;
+        bool isEnd = !p.Closed && (i == 0 || i == p.Nodes.Count - 1);
+
+        if (isEnd && p.Nodes.Count >= 3)
+        {
+            int other = i == 0 ? p.Nodes.Count - 1 : 0;
+            if (Vec2.Distance(pos, p.Nodes[other].Pos) <= tol) return new NodeSnap(NodeSnapKind.Close, p, other, p.Nodes[other].Pos);
+        }
+
+        NodeSnap best = default;
+        double bestD = tol;
+        foreach (var q in Paths)
+        {
+            if (q == p || q.Nodes.Count == 0) continue;
+            for (int j = 0; j < q.Nodes.Count; j++)
+            {
+                bool qEnd = !q.Closed && (j == 0 || j == q.Nodes.Count - 1);
+                double d = Vec2.Distance(pos, q.Nodes[j].Pos);
+                // Prefer joining end to end over a plain snap.
+                if (isEnd && qEnd && q.Nodes.Count >= 2) d -= tol * 0.5;
+                if (d > bestD) continue;
+                bestD = d;
+                best = new NodeSnap(isEnd && qEnd && q.Nodes.Count >= 2 ? NodeSnapKind.Join : NodeSnapKind.Snap, q, j, q.Nodes[j].Pos);
+            }
+        }
+        return best;
+    }
+
+    private void ApplyNodeSnap()
+    {
+        var snap = FindNodeSnap();
+        if (snap.Kind == NodeSnapKind.None || !HasSelectedNode || Paths == null) return;
+        var p = _selPath!;
+        int i = _selNode;
+        // Land exactly on the target node.
+        p.Nodes[i].MoveBy(snap.Pos - p.Nodes[i].Pos);
+
+        switch (snap.Kind)
+        {
+            case NodeSnapKind.Close:
+            {
+                // The dragged end now sits on the other end: merge the two into one corner node.
+                if (i == p.Nodes.Count - 1)
+                {
+                    p.Nodes[0].In = p.Nodes[i].In;
+                    p.Nodes.RemoveAt(i);
+                    _selNode = 0;
+                }
+                else
+                {
+                    var last = p.Nodes[^1];
+                    last.Out = p.Nodes[0].Out;
+                    p.Nodes.RemoveAt(0);
+                    _selNode = p.Nodes.Count - 1;
+                }
+                p.Nodes[_selNode].Kind = NodeKind.Corner;
+                p.Closed = true;
+                _cache.Remove(p);
+                break;
+            }
+            case NodeSnapKind.Join:
+            {
+                var q = snap.Target!;
+                // Orient: dragged end last in 'head', target end first in 'tail'.
+                var head = (i == 0 ? p.Reversed() : p.Clone()).Nodes;
+                var tail = (snap.TargetNode == 0 ? q.Clone() : q.Reversed()).Nodes;
+                int jointIndex = head.Count - 1;
+                Join(head, tail);
+                head[0].In = head[0].Pos;
+                head[^1].Out = head[^1].Pos;
+                var joined = new BezierPath(head, false) { UserAdded = p.UserAdded && q.UserAdded };
+                int at = Math.Min(Paths.IndexOf(p), Paths.IndexOf(q));
+                Paths.Remove(p);
+                Paths.Remove(q);
+                Paths.Insert(Math.Clamp(at, 0, Paths.Count), joined);
+                _cache.Clear();
+                _selPath = joined;
+                _selNode = jointIndex;
+                break;
+            }
+            case NodeSnapKind.Snap:
+                _cache.Remove(p);
+                break;
+        }
+        InvalidateVisual();
+    }
+
     private void DrawEditOverlay(DrawingContext ctx, BezierPath p, double s)
     {
+        if (_nodeSnap.Kind != NodeSnapKind.None)
+        {
+            // Green ring: drop here to join (or close / snap).
+            ctx.DrawEllipse(null, new Pen(StartBrush, 2.5 * s), P(_nodeSnap.Pos), 10 * s, 10 * s);
+        }
         // Start marker so the cut direction stays visible while editing.
         if (p.Nodes.Count > 0) ctx.DrawEllipse(null, new Pen(StartBrush, 2 * s), P(p.Start), 9 * s, 9 * s);
 

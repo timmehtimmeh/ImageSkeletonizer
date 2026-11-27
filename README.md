@@ -103,6 +103,7 @@ After tracing you can fix up any path in the preview before exporting.
 | Select a path | Click it. Its nodes appear: circles are smooth nodes, squares are corners. |
 | Show a node's handles | Click the node. Its blue handles (and the facing handles of its neighbours) appear. |
 | Move a node | Drag it. Its handles move with it. |
+| Join two lines | Drag an end node onto the end of another line (a green ring shows the snap) and let go: they become one line with a corner where they meet. Drop it on the other end of its own line to close the shape. Other nodes dropped on a node snap exactly onto it. |
 | Reshape a curve | Drag a blue handle. On a smooth node the opposite handle turns with it; hold **Alt** to move one handle on its own (the node becomes a corner). |
 | Add a node | Double-click on a path. The curve's shape is unchanged. |
 | Delete a node | Select it, press **Delete** (or **Delete node**). The curve is refitted across the gap. |
@@ -114,11 +115,24 @@ After tracing you can fix up any path in the preview before exporting.
 | Undo / redo | **Ctrl+Z** / **Ctrl+Y** (or **Ctrl+Shift+Z**), or the toolbar buttons. The tooltip names the step. |
 | Pan / zoom / fit | Drag empty space (or use the right/middle button), mouse wheel, double-click empty space. **Esc** deselects. |
 
-Changing a setting re-traces the image and replaces the paths, including your edits. That re-trace is an
-undo step too, so **Ctrl+Z** brings back both the previous settings and your edited paths. The history holds the
-last 100 steps and is cleared when a new image is opened. Exported SVGs record how many manual edits were made
-(`manualEdits`). Loading settings from such an SVG re-traces with its settings; the hand edits themselves are
-not re-applied.
+### Changing settings after editing
+
+Changing a setting re-traces the drawing and rebuilds the traced lines.
+
+- **Lines you added are kept**: lines drawn with the draw tool, started with Ctrl+click, or accepted from a
+  suggestion carry over to the new trace. If the new trace now draws one of them itself (for example after
+  lowering *Prune branches*), it is dropped so the cutter doesn't cut it twice; the status bar says so.
+- **Changes to traced lines are replaced**: moved nodes, reshaped curves, deleted lines, and lines you joined to
+  or extended from a traced line. If you have made such changes, the app asks first (**Re-trace** / **Cancel**).
+  Cancel puts the setting back and leaves your lines alone. The question can be switched off with *Don't ask
+  again* and back on with **Ask before re-tracing over my edits** at the bottom of the settings panel.
+- Either way the re-trace is an undo step, so **Ctrl+Z** brings back the previous settings and lines.
+
+The history holds the last 100 steps and is cleared when a new image is opened. Exported SVGs record how many
+manual edits were made (`manualEdits`). Loading settings from such an SVG re-traces with its settings; the hand
+edits themselves are not re-applied.
+
+Every option in the app shows an explanation when you hover over it.
 
 ## Projects: continue editing later
 

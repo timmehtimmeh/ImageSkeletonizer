@@ -32,6 +32,12 @@ public sealed class SkeletonProject
 
     public required List<BezierPath> Paths { get; init; }
 
+    /// <summary>
+    /// Fingerprint (<see cref="BezierPath.Fingerprint"/>) of the traced lines as they came out of the last trace, so
+    /// after reopening the app can still tell whether traced lines were edited. Null if unknown.
+    /// </summary>
+    public string? TracedFingerprint { get; init; }
+
     // ------------------------------------------------------------------ save
 
     public void Save(string path)
@@ -59,6 +65,7 @@ public sealed class SkeletonProject
             ManualEdits = Settings.ManualEdits,
             AppVersion = Settings.AppVersion,
             Saved = Settings.Created,
+            TracedFingerprint = TracedFingerprint,
             Paths = Paths.Where(p => p.Nodes.Count > 0).Select(PathDto.From).ToList(),
         };
         var json = zip.CreateEntry("project.json", CompressionLevel.Optimal);
@@ -121,6 +128,7 @@ public sealed class SkeletonProject
                 Created = dto.Saved,
             },
             Paths = (dto.Paths ?? new()).Select(p => p.ToPath()).Where(p => p.Nodes.Count > 0).ToList(),
+            TracedFingerprint = dto.TracedFingerprint,
         };
     }
 
@@ -150,6 +158,7 @@ public sealed class SkeletonProject
         public int ImageHeight { get; set; }
         public int? ThresholdUsed { get; set; }
         public int ManualEdits { get; set; }
+        public string? TracedFingerprint { get; set; }
         public RasterOptions? Raster { get; set; }
         public VectorOptions? Vector { get; set; }
         public SvgOptions? Svg { get; set; }
@@ -163,11 +172,16 @@ public sealed class SkeletonProject
     private sealed class PathDto
     {
         public bool Closed { get; set; }
+
+        /// <summary>Line added by the user (kept when re-tracing). Omitted when false.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public bool Added { get; set; }
         public List<double[]> Nodes { get; set; } = new();
 
         public static PathDto From(BezierPath p) => new()
         {
             Closed = p.Closed,
+            Added = p.UserAdded,
             Nodes = p.Nodes.Select(n => new[]
             {
                 R(n.Pos.X), R(n.Pos.Y), R(n.In.X), R(n.In.Y), R(n.Out.X), R(n.Out.Y), n.Kind == NodeKind.Corner ? 1.0 : 0.0,
@@ -183,7 +197,7 @@ public sealed class SkeletonProject
                 var kind = a.Length > 6 && a[6] >= 0.5 ? NodeKind.Corner : NodeKind.Smooth;
                 nodes.Add(new BezierNode(new Vec2(a[0], a[1]), new Vec2(a[2], a[3]), new Vec2(a[4], a[5]), kind));
             }
-            return new BezierPath(nodes, Closed && nodes.Count >= 2);
+            return new BezierPath(nodes, Closed && nodes.Count >= 2) { UserAdded = Added };
         }
 
         // 4 decimals = 1/10000 px: exact for editing, keeps the file compact.

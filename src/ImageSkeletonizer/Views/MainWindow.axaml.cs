@@ -161,6 +161,7 @@ public partial class MainWindow : Window
         base.OnDataContextChanged(e);
         if (_geometryRestored || Vm is not { } vm) return;
         _geometryRestored = true;
+        vm.ConfirmRetrace = () => RetraceDialog.AskAsync(this);
         var s = vm.Settings;
         if (s.WindowWidth is > 300 and < 20000 && s.WindowHeight is > 200 and < 20000)
         {

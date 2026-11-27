@@ -1,0 +1,26 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="ImageSkeletonizer.Views.RetraceDialog"
+        Title="Re-trace the drawing?"
+        Icon="/Assets/icon.ico"
+        SizeToContent="WidthAndHeight"
+        CanResize="False"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        MinWidth="400">
+  <StackPanel Margin="22,20,22,18" Spacing="8" MaxWidth="480">
+    <TextBlock FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"
+               Text="Re-trace the drawing with the new setting?" />
+    <TextBlock TextWrapping="Wrap" Opacity="0.8"
+               Text="Changing this setting traces the drawing again. Your changes to traced lines (moved nodes, reshaped curves, deleted, joined or extended lines) will be replaced." />
+    <TextBlock TextWrapping="Wrap" Opacity="0.8"
+               Text="Lines you drew or added yourself are kept. You can undo the re-trace with Ctrl+Z." />
+    <CheckBox Name="DontAskCheck" Content="Don't ask again" Margin="0,6,0,0"
+              ToolTip.Tip="Re-trace straight away from now on. You can turn the question back on at the bottom of the settings panel." />
+    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" Margin="0,10,0,0">
+      <Button Name="RetraceButton" Content="Re-trace" Classes="accent" MinWidth="90" HorizontalContentAlignment="Center" IsDefault="True" />
+      <Button Name="CancelButton" Content="Cancel" MinWidth="90" HorizontalContentAlignment="Center" IsCancel="True"
+              ToolTip.Tip="Keep your edited lines and put the setting back" />
+    </StackPanel>
+  </StackPanel>
+</Window>

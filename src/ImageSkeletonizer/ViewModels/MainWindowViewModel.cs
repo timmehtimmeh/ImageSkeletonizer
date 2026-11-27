@@ -38,7 +38,73 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
 
     /// <summary>A point in the edit history: the paths plus the settings that made them.</summary>
     private sealed record HistoryState(
-        string Description, List<BezierPath> Paths, RasterOptions? Raster, VectorOptions? Vector, int? Threshold, int ManualEdits);
+        string Description, List<BezierPath> Paths, RasterOptions? Raster, VectorOptions? Vector, int? Threshold, int ManualEdits,
+        string? TracedFingerprint);
+
+    /// <summary>Fingerprint of the traced lines as the last trace produced them (null = unknown).</summary>
+    private string? _tracedFingerprint;
+
+    // Re-trace confirmation state.
+    private bool _retraceConfirmed; // user agreed to re-trace over their edits; cleared by the next trace or edit
+    private bool _askingRetrace;
+
+    /// <summary>
+    /// Set by the window: asks whether to re-trace and replace edits to traced lines. Returns whether to go ahead and
+    /// whether to stop asking.
+    /// </summary>
+    public Func<Task<(bool Proceed, bool DontAskAgain)>>? ConfirmRetrace { get; set; }
+
+    private bool _askBeforeRetrace = true;
+    /// <summary>Ask before a settings change re-traces over edits made to traced lines.</summary>
+    public bool AskBeforeRetrace { get => _askBeforeRetrace; set => this.RaiseAndSetIfChanged(ref _askBeforeRetrace, value); }
+
+    /// <summary>True if traced lines were edited (moved, reshaped, deleted, joined...) since the last trace.</summary>
+    public bool HasEditsToTracedLines()
+    {
+        var traced = Paths.Where(p => !p.UserAdded && p.Nodes.Count >= 2);
+        if (_tracedFingerprint == null) return ManualEdits > 0; // e.g. a project from an older version
+        return BezierPath.Fingerprint(traced) != _tracedFingerprint;
+    }
+
+    private void OnOptionChanged()
+    {
+        if (_suppressReprocess) return;
+        if (_gray == null || _resultVector == null || _retraceConfirmed || !AskBeforeRetrace || ConfirmRetrace == null || !HasEditsToTracedLines())
+        {
+            Reprocess();
+            return;
+        }
+        if (_askingRetrace) return; // more changes while the question is open (e.g. loading several settings at once)
+        _ = AskAndRetraceAsync();
+    }
+
+    private async Task AskAndRetraceAsync()
+    {
+        _askingRetrace = true;
+        try
+        {
+            var (proceed, dontAsk) = await ConfirmRetrace!();
+            if (dontAsk) AskBeforeRetrace = false;
+            if (proceed)
+            {
+                _retraceConfirmed = true;
+                Reprocess();
+            }
+            else if (_resultRaster != null && _resultVector != null)
+            {
+                // Put the settings back to the ones that made the current lines.
+                _suppressReprocess = true;
+                try { ApplyProcessingOptions(_resultRaster, _resultVector); }
+                finally { _suppressReprocess = false; }
+                _pendingNote = null;
+                Status = "Settings change cancelled – your edited lines are unchanged.";
+            }
+        }
+        finally
+        {
+            _askingRetrace = false;
+        }
+    }
 
     private readonly List<HistoryState> _undo = new();
     private readonly List<HistoryState> _redo = new();
@@ -60,6 +126,7 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
             ShowOriginal = saved.ShowOriginal; ShowBinary = saved.ShowBinary; ShowSkeleton = saved.ShowSkeleton;
             ShowPaths = saved.ShowPaths; ColorStrokes = saved.ColorStrokes; ShowEndpoints = saved.ShowEndpoints;
             ShowSuggestions = saved.ShowSuggestions;
+            AskBeforeRetrace = saved.AskBeforeRetrace;
             // Use the remembered output width for the first image too (instead of the 96 dpi default).
             _keepWidthOnNextImage = true;
             _status = "Drop a PNG, JPG, GIF or WebP drawing here, or click Open. (Your settings from last time are loaded.)";
@@ -77,7 +144,7 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
 
         // Any option change triggers a (debounced) re-trace.
         Changed.Where(e => e.PropertyName is { } n && OptionNames.Contains(n))
-               .Subscribe(_ => { if (!_suppressReprocess) Reprocess(); });
+               .Subscribe(_ => OnOptionChanged());
 
         // Remember settings: save shortly after the last change.
         _autoSave = Changed.Where(e => e.PropertyName is { } n && (OptionNames.Contains(n) || PersistedViewNames.Contains(n)))
@@ -89,7 +156,7 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
     private static readonly HashSet<string> PersistedViewNames = new()
     {
         nameof(WidthMm), nameof(StrokeWidthMm), nameof(ShowOriginal), nameof(ShowBinary), nameof(ShowSkeleton),
-        nameof(ShowPaths), nameof(ColorStrokes), nameof(ShowEndpoints), nameof(ShowSuggestions),
+        nameof(ShowPaths), nameof(ColorStrokes), nameof(ShowEndpoints), nameof(ShowSuggestions), nameof(AskBeforeRetrace),
     };
 
     /// <summary>Writes the current settings to the settings file.</summary>
@@ -102,6 +169,7 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
         s.ShowOriginal = ShowOriginal; s.ShowBinary = ShowBinary; s.ShowSkeleton = ShowSkeleton;
         s.ShowPaths = ShowPaths; s.ColorStrokes = ColorStrokes; s.ShowEndpoints = ShowEndpoints;
         s.ShowSuggestions = ShowSuggestions;
+        s.AskBeforeRetrace = AskBeforeRetrace;
         s.Save();
     }
 
@@ -333,6 +401,7 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
             Paths = new List<BezierPath>();
             Suggester = null;
             ManualEdits = 0;
+            _tracedFingerprint = null;
             _resultRaster = null;
             _resultVector = null;
             _resultThreshold = null;
@@ -403,6 +472,7 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
                     AppVersion = SvgMetadata.EngineVersion,
                     Created = DateTimeOffset.Now,
                 },
+                TracedFingerprint = _tracedFingerprint,
             };
             await Task.Run(() => project.Save(path));
             ProjectPath = path;
@@ -463,6 +533,7 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
             _resultVector = st.Vector;
             _resultThreshold = st.ThresholdUsed;
             ManualEdits = st.ManualEdits;
+            _tracedFingerprint = project.TracedFingerprint;
             Paths = project.Paths;
             HasImage = true;
             ProjectPath = path;
@@ -511,9 +582,14 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
                 : "";
             if (HasImage)
             {
+                bool same = CurrentRasterOptions() == settings.Raster && CurrentVectorOptions() == settings.Vector;
                 _pendingNote = $"Settings from {name}{origin} applied";
-                ApplySettings(settings);
-                Reprocess(); // in case every value was already identical
+                ApplySettings(settings); // re-traces (asking first if traced lines were edited)
+                if (same)
+                {
+                    _pendingNote = null;
+                    Status = $"{name}{origin} uses the same settings as now; nothing to re-trace.";
+                }
             }
             else
             {
@@ -537,6 +613,7 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
     public void EndEdit()
     {
         IsDirty = true;
+        _retraceConfirmed = false;
         ManualEdits++;
         ShowCounts();
     }
@@ -544,7 +621,8 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
     // ---------- Undo / redo ----------
 
     private HistoryState Capture(string description) => new(
-        description, Paths.Select(p => p.Clone()).ToList(), _resultRaster, _resultVector, _resultThreshold, ManualEdits);
+        description, Paths.Select(p => p.Clone()).ToList(), _resultRaster, _resultVector, _resultThreshold, ManualEdits,
+        _tracedFingerprint);
 
     private void PushUndo(string description)
     {
@@ -575,6 +653,8 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
     private void Restore(HistoryState s, string note)
     {
         IsDirty = true;
+        _retraceConfirmed = false;
+        _tracedFingerprint = s.TracedFingerprint;
         _requestGen++; // drop any re-trace that was queued for the settings we're leaving
         Paths = s.Paths.Select(p => p.Clone()).ToList();
         ManualEdits = s.ManualEdits;
@@ -699,14 +779,27 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
                     BinaryBitmap = binBmp;
                     SkeletonBitmap = skelBmp;
                 }
-                // Re-tracing replaces the paths (and any manual edits), so make it undoable.
+                // Re-tracing replaces the traced lines (and edits to them), so make it undoable.
                 if (_resultVector != null)
                 {
                     PushUndo("Change settings");
                     IsDirty = true; // a re-trace of an existing result is a change; the first trace of a new image isn't
                 }
+                // Lines the user added are carried over, unless the new trace now draws them itself.
+                var kept = Paths.Where(p => p.UserAdded && p.Nodes.Count >= 2).Select(p => p.Clone()).ToList();
+                int absorbed = kept.RemoveAll(k => PathCoverage.IsCoveredBy(k, paths, raster));
+                _tracedFingerprint = BezierPath.Fingerprint(paths);
+                paths.AddRange(kept);
+                _retraceConfirmed = false;
                 Paths = paths;
-                ManualEdits = 0;
+                ManualEdits = kept.Count;
+                if (kept.Count > 0 || absorbed > 0)
+                {
+                    var parts = new List<string>();
+                    if (kept.Count > 0) parts.Add($"kept {kept.Count} line{(kept.Count == 1 ? "" : "s")} you added");
+                    if (absorbed > 0) parts.Add($"{absorbed} added line{(absorbed == 1 ? " is" : "s are")} now traced automatically");
+                    _pendingNote = (_pendingNote != null ? _pendingNote + " · " : "") + string.Join(", ", parts);
+                }
                 _resultRaster = ro;
                 _resultVector = vo;
                 Suggester = new LineSuggester(raster, vo);

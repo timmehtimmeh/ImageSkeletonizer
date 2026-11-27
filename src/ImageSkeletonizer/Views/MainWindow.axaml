@@ -23,23 +23,24 @@
         <StackPanel Orientation="Horizontal" Spacing="8">
           <Button Name="OpenButton" Content="Open…" Click="OnOpenClick"
                   ToolTip.Tip="Open a drawing (PNG, JPG, GIF, WebP) or a saved project (.isk) (Ctrl+O)" />
-          <Button Name="SaveProjectButton" Content="Save project" Click="OnSaveProjectClick" IsEnabled="{Binding HasImage}"
+          <Button Name="SaveProjectButton" Content="Save project" Click="OnSaveProjectClick" IsEnabled="{Binding HasImage}" ToolTip.ShowOnDisabled="True"
                   ToolTip.Tip="Save the image, settings and your edited lines in one .isk file to continue later (Ctrl+S)" />
-          <Button Content="Save as…" Click="OnSaveProjectAsClick" IsEnabled="{Binding HasImage}"
+          <Button Content="Save as…" Click="OnSaveProjectAsClick" IsEnabled="{Binding HasImage}" ToolTip.ShowOnDisabled="True"
                   ToolTip.Tip="Save the project under a new name (Ctrl+Shift+S)" />
           <Button Content="Load settings…" Click="OnLoadSettingsClick"
                   ToolTip.Tip="Load the settings saved in an SVG exported by this app (you can also drag the SVG onto the window). Only the settings are loaded, not the paths." />
-          <Button Name="ExportButton" Content="Export SVG…" Click="OnExportClick" IsEnabled="{Binding HasImage}" Classes="accent" />
+          <Button Name="ExportButton" Content="Export SVG…" Click="OnExportClick" IsEnabled="{Binding HasImage}" Classes="accent"
+                  ToolTip.Tip="Save the cut lines as an SVG sized in millimetres for the cutter (the settings used are stored inside the file)" />
           <Button Content="Fit" Click="OnFitClick" IsEnabled="{Binding HasImage}" ToolTip.Tip="Fit image to view (or double-click the preview)" />
         </StackPanel>
         <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right" VerticalAlignment="Center">
           
-          <CheckBox Content="Original" IsChecked="{Binding ShowOriginal}" />
-          <CheckBox Content="Ink mask" IsChecked="{Binding ShowBinary}" />
-          <CheckBox Content="Skeleton px" IsChecked="{Binding ShowSkeleton}" />
-          <CheckBox Content="Paths" IsChecked="{Binding ShowPaths}" />
-          <CheckBox Content="Color paths" IsChecked="{Binding ColorStrokes}" />
-          <CheckBox Content="Start/end" IsChecked="{Binding ShowEndpoints}" />
+          <CheckBox Content="Original" ToolTip.Tip="Show your drawing behind the cut lines (faded while the lines are shown)" IsChecked="{Binding ShowOriginal}" />
+          <CheckBox Content="Ink mask" ToolTip.Tip="Show which pixels count as ink after thresholding (blue)" IsChecked="{Binding ShowBinary}" />
+          <CheckBox Content="Skeleton px" ToolTip.Tip="Show the one-pixel centre line that the cut lines are traced from (red)" IsChecked="{Binding ShowSkeleton}" />
+          <CheckBox Content="Paths" ToolTip.Tip="Show the cut lines. Editing and line suggestions only work while they are shown" IsChecked="{Binding ShowPaths}" />
+          <CheckBox Content="Color paths" ToolTip.Tip="Give each cut line its own colour, so you can see where one cut ends and the next begins" IsChecked="{Binding ColorStrokes}" />
+          <CheckBox Content="Start/end" ToolTip.Tip="Mark where each cut starts (green ring) and ends (red dot)" IsChecked="{Binding ShowEndpoints}" />
         </StackPanel>
       </DockPanel>
     </Border>
@@ -58,62 +59,62 @@
         <StackPanel Margin="14,4,14,16">
 
           <TextBlock Classes="section" Text="1 · Ink detection" />
-          <CheckBox Content="Automatic threshold (Otsu)" IsChecked="{Binding AutoThreshold}" />
-          <Grid ColumnDefinitions="*,Auto" Margin="0,4">
+          <CheckBox Content="Automatic threshold (Otsu)" ToolTip.Tip="Pick the split between ink and paper automatically (Otsu's method). Turn off to set the threshold yourself, e.g. for faint pencil" IsChecked="{Binding AutoThreshold}" />
+          <Grid ColumnDefinitions="*,Auto" Margin="0,4" Background="Transparent" ToolTip.Tip="Pixels darker than this (0 = black, 255 = white) count as ink. Only used when automatic threshold is off">
             <TextBlock Text="Threshold (0–255)" VerticalAlignment="Center" />
             <NumericUpDown Grid.Column="1" Value="{Binding Threshold}" Minimum="0" Maximum="255" Increment="5"
                            FormatString="0" IsEnabled="{Binding !AutoThreshold}" />
           </Grid>
-          <CheckBox Content="Light lines on dark background" IsChecked="{Binding Invert}" />
-          <Grid ColumnDefinitions="*,Auto" Margin="0,4">
+          <CheckBox Content="Light lines on dark background" ToolTip.Tip="Treat light pixels as ink, for white-on-black drawings" IsChecked="{Binding Invert}" />
+          <Grid ColumnDefinitions="*,Auto" Margin="0,4" Background="Transparent" ToolTip.Tip="Blur the image slightly before deciding what is ink. Smooths ragged or noisy edges; keep at 0 for fine pen lines">
             <TextBlock Text="Pre-blur (px)" VerticalAlignment="Center" />
             <NumericUpDown Grid.Column="1" Value="{Binding BlurSigma}" Minimum="0" Maximum="10" Increment="0.25" FormatString="0.00" />
           </Grid>
           <TextBlock Classes="hint" Text="Softens ragged or noisy edges. Leave at 0 for fine pen lines." />
-          <Grid ColumnDefinitions="*,Auto" Margin="0,4">
+          <Grid ColumnDefinitions="*,Auto" Margin="0,4" Background="Transparent" ToolTip.Tip="Pinholes inside a stroke smaller than this area are filled, so they don't become tiny loops (double cuts). Lower it if the insides of small letters get filled in">
             <TextBlock Text="Fill holes under (px²)" VerticalAlignment="Center" />
             <NumericUpDown Grid.Column="1" Value="{Binding FillHolesArea}" Minimum="0" Maximum="100000" Increment="4" FormatString="0" />
           </Grid>
           <TextBlock Classes="hint" Text="Gaps inside a stroke would turn into a small loop (a doubled cut). Raise this for patchy marker strokes; lower it if the insides of small letters such as 'e', 'o' or 'P' get filled in." />
-          <Grid ColumnDefinitions="*,Auto" Margin="0,4">
+          <Grid ColumnDefinitions="*,Auto" Margin="0,4" Background="Transparent" ToolTip.Tip="Ink blobs smaller than this area are ignored (dust, stray pixels)">
             <TextBlock Text="Ignore specks under (px²)" VerticalAlignment="Center" />
             <NumericUpDown Grid.Column="1" Value="{Binding MinSpeckArea}" Minimum="0" Maximum="100000" Increment="4" FormatString="0" />
           </Grid>
 
           <TextBlock Classes="section" Text="2 · Line tracing" />
-          <Grid ColumnDefinitions="*,Auto" Margin="0,4">
+          <Grid ColumnDefinitions="*,Auto" Margin="0,4" Background="Transparent" ToolTip.Tip="Remove side branches shorter than this that end in a loose end. Thinning leaves these little forks at line ends and corners">
             <TextBlock Text="Prune branches under (px)" VerticalAlignment="Center" />
             <NumericUpDown Grid.Column="1" Value="{Binding MinSpurLength}" Minimum="0" Maximum="500" Increment="1" FormatString="0.#" />
           </Grid>
-          <Grid ColumnDefinitions="*,Auto" Margin="0,4">
+          <Grid ColumnDefinitions="*,Auto" Margin="0,4" Background="Transparent" ToolTip.Tip="Also remove side branches shorter than this many times the local stroke thickness, so forks on thick marker strokes are cleaned up too">
             <TextBlock Text="…or under × stroke width" VerticalAlignment="Center" />
             <NumericUpDown Grid.Column="1" Value="{Binding SpurWidthFactor}" Minimum="0" Maximum="10" Increment="0.1" FormatString="0.0" />
           </Grid>
           <TextBlock Classes="hint" Text="Removes the little forks that thinning leaves at line ends and corners of thick strokes." />
-          <Grid ColumnDefinitions="*,Auto" Margin="0,4">
+          <Grid ColumnDefinitions="*,Auto" Margin="0,4" Background="Transparent" ToolTip.Tip="Where two thick lines cross, thinning makes two nearby junctions. Junctions closer than this many stroke widths count as one crossing, so the lines carry straight on through it">
             <TextBlock Text="Merge crossings within × width" VerticalAlignment="Center" />
             <NumericUpDown Grid.Column="1" Value="{Binding MergeJunctionFactor}" Minimum="0" Maximum="10" Increment="0.25" FormatString="0.00" />
           </Grid>
-          <CheckBox Content="Continue paths straight through crossings" IsChecked="{Binding JoinAtJunctions}" />
-          <Grid ColumnDefinitions="*,Auto" Margin="0,4">
+          <CheckBox Content="Continue paths straight through crossings" ToolTip.Tip="At a junction, carry on along the branch that continues most straight, so crossing lines stay long continuous cuts instead of being cut into pieces" IsChecked="{Binding JoinAtJunctions}" />
+          <Grid ColumnDefinitions="*,Auto" Margin="0,4" Background="Transparent" ToolTip.Tip="Branches are only joined through a junction if the direction changes by less than this angle">
             <TextBlock Text="Max bend to continue (°)" VerticalAlignment="Center" />
             <NumericUpDown Grid.Column="1" Value="{Binding JoinMaxTurnDegrees}" Minimum="0" Maximum="180" Increment="5" FormatString="0"
                            IsEnabled="{Binding JoinAtJunctions}" />
           </Grid>
-          <Grid ColumnDefinitions="*,Auto" Margin="0,4">
+          <Grid ColumnDefinitions="*,Auto" Margin="0,4" Background="Transparent" ToolTip.Tip="Cut lines shorter than this are left out">
             <TextBlock Text="Drop paths under (px)" VerticalAlignment="Center" />
             <NumericUpDown Grid.Column="1" Value="{Binding MinStrokeLength}" Minimum="0" Maximum="1000" Increment="1" FormatString="0.#" />
           </Grid>
-          <CheckBox Content="Optimize cut order (less travel)" IsChecked="{Binding OptimizeOrder}" />
+          <CheckBox Content="Optimize cut order (less travel)" ToolTip.Tip="Reorder and reverse the cuts so the cutter travels less between them" IsChecked="{Binding OptimizeOrder}" />
 
-          <CheckBox Content="Cut dots (eyes, nostrils) around their edge" IsChecked="{Binding DotsAsCircles}" Margin="0,8,0,0" />
-          <CheckBox Content="Follow each dot's shape (off = perfect circle)" IsChecked="{Binding DotsFollowOutline}" IsEnabled="{Binding DotsAsCircles}" Margin="20,0,0,0" />
-          <Grid ColumnDefinitions="*,Auto" Margin="0,4">
+          <CheckBox Content="Cut dots (eyes, nostrils) around their edge" ToolTip.Tip="Filled dots (eyes, nostrils, full stops) have no centre line and would disappear; cut them around their edge instead" IsChecked="{Binding DotsAsCircles}" Margin="0,8,0,0" />
+          <CheckBox Content="Follow each dot's shape (off = perfect circle)" ToolTip.Tip="On: the cut follows the dot's real outline. Off: a perfect circle of the same size" IsChecked="{Binding DotsFollowOutline}" IsEnabled="{Binding DotsAsCircles}" Margin="20,0,0,0" />
+          <Grid ColumnDefinitions="*,Auto" Margin="0,4" Background="Transparent" ToolTip.Tip="A blob counts as a dot if its centre line is no longer than this many times its thickness. Raise it to catch longer ovals; lower it if short dashes turn into dots">
             <TextBlock Text="Dot if no longer than × width" VerticalAlignment="Center" />
             <NumericUpDown Grid.Column="1" Value="{Binding DotMaxElongation}" Minimum="0" Maximum="10" Increment="0.25" FormatString="0.00"
                            IsEnabled="{Binding DotsAsCircles}" />
           </Grid>
-          <Grid ColumnDefinitions="*,Auto" Margin="0,4">
+          <Grid ColumnDefinitions="*,Auto" Margin="0,4" Background="Transparent" ToolTip.Tip="Size of the cut around each dot, relative to the drawn dot (100 % = the dot's own size)">
             <TextBlock Text="Dot cut size (% of dot)" VerticalAlignment="Center" />
             <NumericUpDown Grid.Column="1" Value="{Binding DotSizePercent}" Minimum="10" Maximum="500" Increment="10" FormatString="0"
                            IsEnabled="{Binding DotsAsCircles}" />
@@ -121,24 +122,24 @@
           <TextBlock Classes="hint" Text="A filled dot has no line inside it, so it would shrink to a point and vanish. Blobs that are about as long as they are wide are cut around their edge instead, following the dot's own shape. Raise the × width value to also catch longer ovals; lower it if short dashes turn into circles." />
 
           <TextBlock Classes="section" Text="3 · Smoothing &amp; curves" />
-          <CheckBox Content="Smooth lines (fit curves)" IsChecked="{Binding Smooth}" />
-          <Grid ColumnDefinitions="*,Auto" Margin="0,4">
+          <CheckBox Content="Smooth lines (fit curves)" ToolTip.Tip="Smooth out pixel stair-steps and fit each line with smooth curves (few nodes, clean cuts). Off: straight segments along the raw centre line" IsChecked="{Binding Smooth}" />
+          <Grid ColumnDefinitions="*,Auto" Margin="0,4" Background="Transparent" ToolTip.Tip="How strongly pixel stair-steps are smoothed out before the curves are fitted">
             <TextBlock Text="Smoothing strength" VerticalAlignment="Center" />
             <NumericUpDown Grid.Column="1" Value="{Binding SmoothPasses}" Minimum="0" Maximum="60" Increment="1" FormatString="0"
                            IsEnabled="{Binding Smooth}" />
           </Grid>
-          <Grid ColumnDefinitions="*,Auto" Margin="0,4">
+          <Grid ColumnDefinitions="*,Auto" Margin="0,4" Background="Transparent" ToolTip.Tip="How far (in pixels) a fitted curve may stray from the traced line. Larger = fewer nodes and smoother curves; smaller = follows the drawing more closely">
             <TextBlock Text="Curve fit tolerance (px)" VerticalAlignment="Center" />
             <NumericUpDown Grid.Column="1" Value="{Binding FitTolerance}" Minimum="0.1" Maximum="20" Increment="0.25" FormatString="0.0#"
                            IsEnabled="{Binding Smooth}" />
           </Grid>
-          <Grid ColumnDefinitions="*,Auto" Margin="0,4">
+          <Grid ColumnDefinitions="*,Auto" Margin="0,4" Background="Transparent" ToolTip.Tip="Bends sharper than this angle stay sharp corner nodes; gentler bends are rounded. 180 = round everything">
             <TextBlock Text="Keep corners sharper than (°)" VerticalAlignment="Center" />
             <NumericUpDown Grid.Column="1" Value="{Binding CornerAngle}" Minimum="10" Maximum="180" Increment="5" FormatString="0"
                            IsEnabled="{Binding Smooth}" />
           </Grid>
           <TextBlock Classes="hint" Text="Strength removes pixel stair-steps. Each line is then fitted with Bézier curves: a larger tolerance gives fewer nodes and smoother curves. Bends sharper than the corner angle stay sharp (180 = round everything)." />
-          <Grid ColumnDefinitions="*,Auto" Margin="0,4">
+          <Grid ColumnDefinitions="*,Auto" Margin="0,4" Background="Transparent" ToolTip.Tip="With smoothing off: drop points that lie within this distance of a straight line">
             <TextBlock Text="Simplify tolerance (px)" VerticalAlignment="Center" />
             <NumericUpDown Grid.Column="1" Value="{Binding SimplifyTolerance}" Minimum="0" Maximum="20" Increment="0.1" FormatString="0.0#"
                            IsEnabled="{Binding !Smooth}" />
@@ -146,20 +147,22 @@
           <TextBlock Classes="hint" Text="With smoothing off, lines are straight segments; simplify drops points within this distance of a straight line." />
 
           <TextBlock Classes="section" Text="4 · SVG export" />
-          <Grid ColumnDefinitions="*,Auto" Margin="0,4">
+          <Grid ColumnDefinitions="*,Auto" Margin="0,4" Background="Transparent" ToolTip.Tip="Physical width of the exported SVG. The height follows from the image's proportions">
             <TextBlock Text="Output width (mm)" VerticalAlignment="Center" />
             <NumericUpDown Grid.Column="1" Value="{Binding WidthMm}" Minimum="1" Maximum="2000" Increment="5" FormatString="0.##" />
           </Grid>
-          <Grid ColumnDefinitions="*,Auto" Margin="0,4">
+          <Grid ColumnDefinitions="*,Auto" Margin="0,4" Background="Transparent" ToolTip.Tip="Height of the exported SVG, set by the width and the image's proportions">
             <TextBlock Text="Output height (mm)" VerticalAlignment="Center" />
             <TextBlock Grid.Column="1" Text="{Binding HeightMm, StringFormat={}{0:0.##}}" VerticalAlignment="Center" Margin="0,0,12,0" />
           </Grid>
-          <Grid ColumnDefinitions="*,Auto" Margin="0,4">
+          <Grid ColumnDefinitions="*,Auto" Margin="0,4" Background="Transparent" ToolTip.Tip="Line thickness written into the SVG. It only affects how the file looks; the cutter follows the centre of each line">
             <TextBlock Text="Line width in file (mm)" VerticalAlignment="Center" />
             <NumericUpDown Grid.Column="1" Value="{Binding StrokeWidthMm}" Minimum="0.01" Maximum="5" Increment="0.05" FormatString="0.0#" />
           </Grid>
 
-          <Button Content="Reset to defaults" Command="{Binding ResetDefaultsCommand}" Margin="0,16,0,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+          <CheckBox Content="Ask before re-tracing over my edits" IsChecked="{Binding AskBeforeRetrace}" Margin="0,14,0,0"
+                    ToolTip.Tip="Changing a setting re-traces the drawing, which replaces any changes you made to traced lines. When this is on, the app asks first (lines you drew or added yourself are always kept)." />
+          <Button Content="Reset to defaults" Command="{Binding ResetDefaultsCommand}" ToolTip.Tip="Put all processing settings back to their defaults (the output size is kept)" Margin="0,16,0,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
         </StackPanel>
       </ScrollViewer>
     </Border>
@@ -171,18 +174,18 @@
           <Button Name="UndoButton" Content="↶ Undo" Command="{Binding UndoCommand}" ToolTip.Tip="{Binding UndoTip}" />
           <Button Name="RedoButton" Content="↷ Redo" Command="{Binding RedoCommand}" ToolTip.Tip="{Binding RedoTip}" />
           <Rectangle Width="1" Margin="6,2" Fill="{DynamicResource SystemControlForegroundBaseLowBrush}" />
-          <ToggleButton Name="DrawToggle" Content="✎ Draw lines" IsEnabled="{Binding HasImage}"
+          <ToggleButton Name="DrawToggle" Content="✎ Draw lines" IsEnabled="{Binding HasImage}" ToolTip.ShowOnDisabled="True"
                         ToolTip.Tip="Draw new lines: drag for freehand, or click point to point (D)" />
           <CheckBox Content="Suggest missing lines" IsChecked="{Binding ShowSuggestions}" VerticalAlignment="Center"
                     ToolTip.Tip="When the cursor is near part of the drawing that has no cut line, show a suggested line that follows it; click to add it" />
           <Rectangle Width="1" Margin="6,2" Fill="{DynamicResource SystemControlForegroundBaseLowBrush}" />
-          <Button Name="SmoothNodeButton" Content="Smooth node" Click="OnSmoothNodeClick" IsEnabled="False"
+          <Button Name="SmoothNodeButton" Content="Smooth node" Click="OnSmoothNodeClick" IsEnabled="False" ToolTip.ShowOnDisabled="True"
                   ToolTip.Tip="Line up the selected node's handles so the curve flows through it (S)" />
-          <Button Name="CornerNodeButton" Content="Corner node" Click="OnCornerNodeClick" IsEnabled="False"
+          <Button Name="CornerNodeButton" Content="Corner node" Click="OnCornerNodeClick" IsEnabled="False" ToolTip.ShowOnDisabled="True"
                   ToolTip.Tip="Let the selected node's handles move independently for a sharp turn (C)" />
-          <Button Name="DeleteNodeButton" Content="Delete node" Click="OnDeleteNodeClick" IsEnabled="False"
+          <Button Name="DeleteNodeButton" Content="Delete node" Click="OnDeleteNodeClick" IsEnabled="False" ToolTip.ShowOnDisabled="True"
                   ToolTip.Tip="Remove the selected node; the curve is refitted across the gap (Delete)" />
-          <Button Name="DeletePathButton" Content="Delete path" Click="OnDeletePathClick" IsEnabled="False"
+          <Button Name="DeletePathButton" Content="Delete path" Click="OnDeletePathClick" IsEnabled="False" ToolTip.ShowOnDisabled="True"
                   ToolTip.Tip="Remove the whole selected path (Shift+Delete)" />
         </StackPanel>
         <TextBlock Name="EditHint" VerticalAlignment="Center" Margin="14,0,0,0" FontSize="12" Opacity="0.7" TextTrimming="CharacterEllipsis"

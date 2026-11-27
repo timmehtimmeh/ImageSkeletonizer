@@ -48,6 +48,12 @@ public sealed class BezierPath
     public List<BezierNode> Nodes { get; }
     public bool Closed { get; set; }
 
+    /// <summary>
+    /// True for lines the user added (drawn, Ctrl+clicked or accepted from a suggestion) rather than traced.
+    /// These are kept when the drawing is re-traced with different settings.
+    /// </summary>
+    public bool UserAdded { get; set; }
+
     public int SegmentCount => Nodes.Count < 2 ? 0 : Closed ? Nodes.Count : Nodes.Count - 1;
 
     public (Vec2 P0, Vec2 P1, Vec2 P2, Vec2 P3) Segment(int i)
@@ -63,12 +69,12 @@ public sealed class BezierPath
         return p1 == p0 && p2 == p3;
     }
 
-    public BezierPath Clone() => new(Nodes.Select(n => n.Clone()).ToList(), Closed);
+    public BezierPath Clone() => new(Nodes.Select(n => n.Clone()).ToList(), Closed) { UserAdded = UserAdded };
 
     public BezierPath Reversed()
     {
         var nodes = Nodes.Select(n => new BezierNode(n.Pos, n.Out, n.In, n.Kind)).Reverse().ToList();
-        return new BezierPath(nodes, Closed);
+        return new BezierPath(nodes, Closed) { UserAdded = UserAdded };
     }
 
     public static Vec2 Eval(Vec2 p0, Vec2 p1, Vec2 p2, Vec2 p3, double t)
@@ -114,6 +120,29 @@ public sealed class BezierPath
 
     public Vec2 Start => Nodes[0].Pos;
     public Vec2 End => Closed ? Nodes[0].Pos : Nodes[^1].Pos;
+
+    /// <summary>
+    /// A short hash of the exact geometry of <paramref name="paths"/> (rounded to 1/10000 px, the precision project
+    /// files keep). Used to tell whether traced lines have been edited since they were traced.
+    /// </summary>
+    public static string Fingerprint(IEnumerable<BezierPath> paths)
+    {
+        var sb = new System.Text.StringBuilder();
+        var ci = System.Globalization.CultureInfo.InvariantCulture;
+        foreach (var p in paths)
+        {
+            sb.Append(p.Closed ? 'C' : 'O');
+            foreach (var n in p.Nodes)
+            {
+                foreach (var v in new[] { n.Pos.X, n.Pos.Y, n.In.X, n.In.Y, n.Out.X, n.Out.Y })
+                    sb.Append(Math.Round(v, 4).ToString("0.####", ci)).Append(',');
+                sb.Append(n.Kind == NodeKind.Corner ? 'c' : 's').Append(';');
+            }
+            sb.Append('|');
+        }
+        var hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(sb.ToString()));
+        return Convert.ToHexString(hash, 0, 12);
+    }
 
     /// <summary>A path of straight segments through the given points (all corner nodes).</summary>
     public static BezierPath FromPolyline(IEnumerable<Vec2> points, bool closed)

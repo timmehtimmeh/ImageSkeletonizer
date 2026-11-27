@@ -502,3 +502,58 @@ public class ProjectFileTests
         Assert.Contains("project.json", ex.Message);
     }
 }
+
+public class EditTrackingTests
+{
+    [Fact]
+    public void FingerprintChangesOnlyWhenGeometryChanges()
+    {
+        var a = BezierFitter.Fit(Enumerable.Range(0, 60).Select(i => new Vec2(i, Math.Sin(i / 9.0) * 10)).ToList(), false, 0.5, 60);
+        var b = BezierPath.FromPolyline(new[] { new Vec2(0, 50), new Vec2(40, 50) }, false);
+        var list = new List<BezierPath> { a, b };
+        string f0 = BezierPath.Fingerprint(list);
+        Assert.Equal(f0, BezierPath.Fingerprint(list.Select(p => p.Clone())));
+        a.Nodes[1].MoveBy(new Vec2(0.5, 0));
+        Assert.NotEqual(f0, BezierPath.Fingerprint(list));
+        a.Nodes[1].MoveBy(new Vec2(-0.5, 0));
+        Assert.Equal(f0, BezierPath.Fingerprint(list));
+        Assert.NotEqual(f0, BezierPath.Fingerprint(new[] { a })); // a deleted line counts as a change
+    }
+
+    [Fact]
+    public void UserAddedSurvivesCloneReverseAndProjectFiles()
+    {
+        var p = BezierPath.FromPolyline(new[] { new Vec2(1, 1), new Vec2(9, 9) }, false);
+        p.UserAdded = true;
+        Assert.True(p.Clone().UserAdded);
+        Assert.True(p.Reversed().UserAdded);
+
+        var traced = BezierPath.FromPolyline(new[] { new Vec2(1, 5), new Vec2(9, 5) }, false);
+        var project = new SkeletonProject
+        {
+            ImageFileName = "x.png", ImageBytes = new byte[] { 1, 2, 3 }, ImageWidth = 10, ImageHeight = 10,
+            Paths = new List<BezierPath> { traced, p }, Settings = new ExportSettings(),
+            TracedFingerprint = BezierPath.Fingerprint(new[] { traced }),
+        };
+        var ms = new MemoryStream();
+        project.Save(ms);
+        ms.Position = 0;
+        var back = SkeletonProject.Load(ms);
+        Assert.False(back.Paths[0].UserAdded);
+        Assert.True(back.Paths[1].UserAdded);
+        Assert.Equal(project.TracedFingerprint, back.TracedFingerprint);
+        Assert.Equal(back.TracedFingerprint, BezierPath.Fingerprint(back.Paths.Where(x => !x.UserAdded)));
+    }
+
+    [Fact]
+    public void CoverageSpotsAnAddedLineThatTheTraceNowDraws()
+    {
+        var traced = new List<BezierPath> { BezierPath.FromPolyline(new[] { new Vec2(10, 50), new Vec2(200, 50) }, false) };
+        var duplicate = BezierPath.FromPolyline(new[] { new Vec2(30, 51), new Vec2(150, 49.5) }, false);
+        var elsewhere = BezierPath.FromPolyline(new[] { new Vec2(30, 80), new Vec2(150, 80) }, false);
+        var partly = BezierPath.FromPolyline(new[] { new Vec2(150, 50), new Vec2(200, 50), new Vec2(200, 120) }, false);
+        Assert.True(PathCoverage.IsCoveredBy(duplicate, traced, null));
+        Assert.False(PathCoverage.IsCoveredBy(elsewhere, traced, null));
+        Assert.False(PathCoverage.IsCoveredBy(partly, traced, null));
+    }
+}

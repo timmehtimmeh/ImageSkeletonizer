@@ -28,6 +28,9 @@ public sealed class AppSettings
     public bool ShowEndpoints { get; set; } = true;
     public bool ShowSuggestions { get; set; } = true;
 
+    /// <summary>Ask before a settings change re-traces over edits to traced lines.</summary>
+    public bool AskBeforeRetrace { get; set; } = true;
+
     // Window
     public double? WindowWidth { get; set; }
     public double? WindowHeight { get; set; }

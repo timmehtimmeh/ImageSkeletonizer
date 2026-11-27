@@ -43,8 +43,28 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
     private readonly List<HistoryState> _undo = new();
     private readonly List<HistoryState> _redo = new();
 
-    public MainWindowViewModel()
+    /// <summary>Settings remembered between sessions (also holds the window geometry, filled in by the window).</summary>
+    public AppSettings Settings { get; }
+
+    private readonly IDisposable _autoSave;
+
+    public MainWindowViewModel() : this(AppSettings.Load()) { }
+
+    /// <param name="saved">Settings from the last session, or null to start with defaults.</param>
+    public MainWindowViewModel(AppSettings? saved)
     {
+        Settings = saved ?? new AppSettings();
+        if (saved != null)
+        {
+            ApplySettings(new ExportSettings { Raster = saved.Raster, Vector = saved.Vector, Svg = saved.Svg });
+            ShowOriginal = saved.ShowOriginal; ShowBinary = saved.ShowBinary; ShowSkeleton = saved.ShowSkeleton;
+            ShowPaths = saved.ShowPaths; ColorStrokes = saved.ColorStrokes; ShowEndpoints = saved.ShowEndpoints;
+            ShowSuggestions = saved.ShowSuggestions;
+            // Use the remembered output width for the first image too (instead of the 96 dpi default).
+            _keepWidthOnNextImage = true;
+            _status = "Drop a PNG, JPG, GIF or WebP drawing here, or click Open. (Your settings from last time are loaded.)";
+        }
+
         _pipeline = _reprocess
             .Throttle(TimeSpan.FromMilliseconds(180))
             .Select(gen => Observable.FromAsync(ct => ProcessAsync(gen, ct)))
@@ -58,6 +78,31 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
         // Any option change triggers a (debounced) re-trace.
         Changed.Where(e => e.PropertyName is { } n && OptionNames.Contains(n))
                .Subscribe(_ => { if (!_suppressReprocess) Reprocess(); });
+
+        // Remember settings: save shortly after the last change.
+        _autoSave = Changed.Where(e => e.PropertyName is { } n && (OptionNames.Contains(n) || PersistedViewNames.Contains(n)))
+            .Throttle(TimeSpan.FromMilliseconds(700))
+            .ObserveOn(RxApp.MainThreadScheduler)
+            .Subscribe(_ => SaveSettings());
+    }
+
+    private static readonly HashSet<string> PersistedViewNames = new()
+    {
+        nameof(WidthMm), nameof(StrokeWidthMm), nameof(ShowOriginal), nameof(ShowBinary), nameof(ShowSkeleton),
+        nameof(ShowPaths), nameof(ColorStrokes), nameof(ShowEndpoints), nameof(ShowSuggestions),
+    };
+
+    /// <summary>Writes the current settings to the settings file.</summary>
+    public void SaveSettings()
+    {
+        var s = Settings;
+        s.Raster = CurrentRasterOptions();
+        s.Vector = CurrentVectorOptions();
+        s.Svg = new SvgOptions { WidthMm = WidthMm, StrokeWidthMm = StrokeWidthMm };
+        s.ShowOriginal = ShowOriginal; s.ShowBinary = ShowBinary; s.ShowSkeleton = ShowSkeleton;
+        s.ShowPaths = ShowPaths; s.ColorStrokes = ColorStrokes; s.ShowEndpoints = ShowEndpoints;
+        s.ShowSuggestions = ShowSuggestions;
+        s.Save();
     }
 
     private static readonly HashSet<string> OptionNames = new()
@@ -246,6 +291,7 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
             _raster = null;
             _rasterKey = null;
             FilePath = path;
+            Settings.LastFolder = Path.GetDirectoryName(Path.GetFullPath(path));
             OriginalBitmap = original;
             BinaryBitmap = null;
             SkeletonBitmap = null;
@@ -588,6 +634,7 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
 
     public void Dispose()
     {
+        _autoSave.Dispose();
         _pipeline.Dispose();
         _reprocess.Dispose();
     }

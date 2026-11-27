@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -134,6 +135,57 @@ public partial class MainWindow : Window
 
     private MainWindowViewModel? Vm => DataContext as MainWindowViewModel;
 
+    private bool _geometryRestored;
+
+    /// <summary>Puts the window back where it was last time (if that spot is still on a screen).</summary>
+    protected override void OnDataContextChanged(EventArgs e)
+    {
+        base.OnDataContextChanged(e);
+        if (_geometryRestored || Vm is not { } vm) return;
+        _geometryRestored = true;
+        var s = vm.Settings;
+        if (s.WindowWidth is > 300 and < 20000 && s.WindowHeight is > 200 and < 20000)
+        {
+            Width = s.WindowWidth.Value;
+            Height = s.WindowHeight.Value;
+        }
+        if (s.WindowX is { } x && s.WindowY is { } y)
+        {
+            var pos = new PixelPoint(x, y);
+            // Only restore the position if its top-left area is on one of the current screens.
+            bool visible = Screens.All.Any(sc => sc.WorkingArea.Contains(new PixelPoint(x + 40, y + 20)));
+            if (visible)
+            {
+                WindowStartupLocation = WindowStartupLocation.Manual;
+                Position = pos;
+            }
+        }
+        if (s.WindowMaximized) WindowState = WindowState.Maximized;
+    }
+
+    protected override void OnClosing(WindowClosingEventArgs e)
+    {
+        base.OnClosing(e);
+        if (Vm is not { } vm) return;
+        var s = vm.Settings;
+        s.WindowMaximized = WindowState == WindowState.Maximized;
+        if (WindowState == WindowState.Normal)
+        {
+            s.WindowWidth = Width;
+            s.WindowHeight = Height;
+            s.WindowX = Position.X;
+            s.WindowY = Position.Y;
+        }
+        vm.SaveSettings();
+    }
+
+    private async Task<IStorageFolder?> LastFolderAsync()
+    {
+        var dir = Vm?.FilePath is { } src ? Path.GetDirectoryName(src) : Vm?.Settings.LastFolder;
+        if (dir == null || !Directory.Exists(dir)) return null;
+        return await StorageProvider.TryGetFolderFromPathAsync(dir);
+    }
+
     private static bool IsImage(string path)
     {
         var ext = Path.GetExtension(path).ToLowerInvariant();
@@ -193,10 +245,12 @@ public partial class MainWindow : Window
 
     private async void OnOpenClick(object? sender, RoutedEventArgs e)
     {
+        var start = await LastFolderAsync();
         var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
             Title = "Open drawing",
             AllowMultiple = false,
+            SuggestedStartLocation = start,
             FileTypeFilter = new[]
             {
                 new FilePickerFileType("Images (PNG, JPG, GIF, WebP, BMP)") { Patterns = ImagePatterns, MimeTypes = new[] { "image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp" } },
@@ -210,9 +264,7 @@ public partial class MainWindow : Window
     private async void OnExportClick(object? sender, RoutedEventArgs e)
     {
         if (Vm is not { HasImage: true } vm) return;
-        IStorageFolder? startFolder = null;
-        if (vm.FilePath is { } src && Path.GetDirectoryName(src) is { } dir)
-            startFolder = await StorageProvider.TryGetFolderFromPathAsync(dir);
+        var startFolder = await LastFolderAsync();
 
         var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {

@@ -119,6 +119,20 @@ last 100 steps and is cleared when a new image is opened. Exported SVGs record h
 (`manualEdits`). Loading settings from such an SVG re-traces with its settings; the hand edits themselves are
 not re-applied.
 
+## Remembered settings
+
+The app remembers your settings between sessions: everything in the settings panel, the output width and line
+width, the preview checkboxes, **Suggest missing lines**, the window size and position, and the folder you last
+opened an image from. They are saved automatically a moment after each change (and when the window closes) to:
+
+- Windows: `%APPDATA%\ImageSkeletonizer\settings.json`
+- Linux: `~/.config/ImageSkeletonizer/settings.json`
+- macOS: `~/Library/Application Support/ImageSkeletonizer/settings.json`
+
+The remembered output width is used for the first image you open; later images start at their 96 dpi size as
+before. **Reset to defaults** resets the processing settings (and that is remembered too). Delete the file to
+start completely fresh.
+
 ## Settings stored in the SVG
 
 Every exported SVG records how it was made, so you can reproduce or tweak a cut later. The settings sit in

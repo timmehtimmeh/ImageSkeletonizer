@@ -134,7 +134,8 @@ Open it again with **Open…** (**Ctrl+O**), by dragging it onto the window, or 
 back where you left off: the lines are restored as saved, not re-traced. (Changing a setting afterwards re-traces
 as usual, and **Ctrl+Z** brings the edited lines back.) Once a project has a file name, **Ctrl+S** saves to it
 directly; **Save as…** (**Ctrl+Shift+S**) picks a new name. A **•** in the window title means there are unsaved
-changes. The undo history itself is not stored in the file.
+changes. Closing the app (or **Ctrl+Q**) with unsaved changes asks whether to save them first (**Save**,
+**Don't Save** or **Cancel**). The undo history itself is not stored in the file.
 
 The `.isk` file is an ordinary zip archive (`project.json`, `image/<name>`, `cut.svg`), so the image and SVG
 can be pulled out with any unzip tool.

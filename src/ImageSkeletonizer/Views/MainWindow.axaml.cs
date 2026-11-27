@@ -83,6 +83,12 @@ public partial class MainWindow : Window
             e.Handled = true;
             return;
         }
+        if (ctrl && e.Key == Key.Q)
+        {
+            Close(); // asks about unsaved changes
+            e.Handled = true;
+            return;
+        }
         if (ctrl && e.Key == Key.O)
         {
             OnOpenClick(this, new RoutedEventArgs());
@@ -175,10 +181,38 @@ public partial class MainWindow : Window
         if (s.WindowMaximized) WindowState = WindowState.Maximized;
     }
 
-    protected override void OnClosing(WindowClosingEventArgs e)
+    private bool _closeConfirmed;
+    private bool _askingToClose;
+
+    protected override async void OnClosing(WindowClosingEventArgs e)
     {
         base.OnClosing(e);
         if (Vm is not { } vm) return;
+
+        // A line still being drawn counts as an edit.
+        if (!_closeConfirmed) Preview.FinishDraft();
+
+        if (vm.IsDirty && !_closeConfirmed)
+        {
+            // Keep the window open while we ask; close again afterwards if the user agrees.
+            e.Cancel = true;
+            if (_askingToClose) return;
+            _askingToClose = true;
+            try
+            {
+                var choice = await UnsavedChangesDialog.AskAsync(this, vm.ProjectPath != null ? Path.GetFileName(vm.ProjectPath) : vm.SuggestedProjectName);
+                if (choice == UnsavedChoice.Cancel) return;
+                if (choice == UnsavedChoice.Save && !await SaveProjectAsync(saveAs: false)) return; // save cancelled or failed: stay open
+                _closeConfirmed = true;
+            }
+            finally
+            {
+                _askingToClose = false;
+            }
+            Close();
+            return;
+        }
+
         var s = vm.Settings;
         s.WindowMaximized = WindowState == WindowState.Maximized;
         if (WindowState == WindowState.Normal)
@@ -286,9 +320,9 @@ public partial class MainWindow : Window
     private async void OnSaveProjectAsClick(object? sender, RoutedEventArgs e) => await SaveProjectAsync(saveAs: true);
 
     /// <summary>Saves to the current project file, or asks for a name the first time (or for Save as).</summary>
-    private async Task SaveProjectAsync(bool saveAs)
+    private async Task<bool> SaveProjectAsync(bool saveAs)
     {
-        if (Vm is not { HasImage: true } vm) return;
+        if (Vm is not { HasImage: true } vm) return false;
         Preview.FinishDraft(); // include a line that is still being drawn
         string? target = saveAs ? null : vm.ProjectPath;
         if (target == null)
@@ -303,11 +337,11 @@ public partial class MainWindow : Window
                 FileTypeChoices = new[] { new FilePickerFileType("ImageSkeletonizer project") { Patterns = new[] { "*" + SkeletonProject.Extension } } },
             });
             target = file?.TryGetLocalPath();
-            if (file != null && target == null) { vm.ReportError("Projects can only be saved to a local folder."); return; }
-            if (target == null) return;
+            if (file != null && target == null) { vm.ReportError("Projects can only be saved to a local folder."); return false; }
+            if (target == null) return false;
             if (!MainWindowViewModel.IsProject(target)) target += SkeletonProject.Extension;
         }
-        await vm.SaveProjectAsync(target);
+        return await vm.SaveProjectAsync(target);
     }
 
     private async void OnExportClick(object? sender, RoutedEventArgs e)

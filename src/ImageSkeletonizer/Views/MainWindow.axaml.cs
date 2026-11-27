@@ -77,6 +77,18 @@ public partial class MainWindow : Window
         bool ctrl = (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0;
         bool shift = (e.KeyModifiers & KeyModifiers.Shift) != 0;
 
+        if (ctrl && e.Key == Key.S)
+        {
+            _ = SaveProjectAsync(saveAs: shift);
+            e.Handled = true;
+            return;
+        }
+        if (ctrl && e.Key == Key.O)
+        {
+            OnOpenClick(this, new RoutedEventArgs());
+            e.Handled = true;
+            return;
+        }
         if (e.Key == Key.D && !ctrl && vm.HasImage)
         {
             Preview.DrawMode = !Preview.DrawMode;
@@ -192,29 +204,31 @@ public partial class MainWindow : Window
         return ext.Length > 1 && ImagePatterns.Any(p => p.EndsWith(ext));
     }
 
-    /// <summary>First image and first SVG among the dragged files (either may be null).</summary>
-    private static (string? image, string? svg) DroppedPaths(DragEventArgs e)
+    /// <summary>First image, first SVG and first project among the dragged files (any may be null).</summary>
+    private static (string? image, string? svg, string? project) DroppedPaths(DragEventArgs e)
     {
-        string? image = null, svg = null;
+        string? image = null, svg = null, project = null;
         var files = e.DataTransfer.TryGetFiles();
-        if (files == null) return (null, null);
+        if (files == null) return (null, null, null);
         foreach (var f in files)
         {
             var path = f.TryGetLocalPath();
             if (path == null) continue;
-            if (svg == null && MainWindowViewModel.IsSvg(path)) svg = path;
+            if (project == null && MainWindowViewModel.IsProject(path)) project = path;
+            else if (svg == null && MainWindowViewModel.IsSvg(path)) svg = path;
             else if (image == null && IsImage(path)) image = path;
         }
-        return (image, svg);
+        return (image, svg, project);
     }
 
     private void OnDragOver(object? sender, DragEventArgs e)
     {
-        var (image, svg) = DroppedPaths(e);
-        bool ok = image != null || svg != null;
+        var (image, svg, project) = DroppedPaths(e);
+        bool ok = image != null || svg != null || project != null;
         e.DragEffects = ok ? DragDropEffects.Copy : DragDropEffects.None;
         DropOverlay.IsVisible = ok;
-        DropOverlayText.Text = image != null
+        DropOverlayText.Text = project != null ? "Drop to open this project"
+            : image != null
             ? (svg != null ? "Drop to apply the SVG's settings to this image" : "Drop to open this image")
             : "Drop to load settings from this SVG (paths are not imported)";
         e.Handled = true;
@@ -224,7 +238,12 @@ public partial class MainWindow : Window
     {
         DropOverlay.IsVisible = false;
         if (Vm is not { } vm) return;
-        var (image, svg) = DroppedPaths(e);
+        var (image, svg, project) = DroppedPaths(e);
+        if (project != null)
+        {
+            await vm.LoadProjectAsync(project);
+            return;
+        }
         // An SVG only ever contributes its settings. Apply them first so a new image dropped
         // together with it is processed with them straight away.
         if (svg != null) await vm.LoadSettingsFromSvgAsync(svg);
@@ -248,17 +267,47 @@ public partial class MainWindow : Window
         var start = await LastFolderAsync();
         var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = "Open drawing",
+            Title = "Open drawing or project",
             AllowMultiple = false,
             SuggestedStartLocation = start,
             FileTypeFilter = new[]
             {
+                new FilePickerFileType("Drawings and projects") { Patterns = ImagePatterns.Append("*" + SkeletonProject.Extension).ToArray() },
                 new FilePickerFileType("Images (PNG, JPG, GIF, WebP, BMP)") { Patterns = ImagePatterns, MimeTypes = new[] { "image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp" } },
+                new FilePickerFileType("ImageSkeletonizer projects (.isk)") { Patterns = new[] { "*" + SkeletonProject.Extension } },
                 FilePickerFileTypes.All,
             },
         });
         var path = files.FirstOrDefault()?.TryGetLocalPath();
-        if (path != null && Vm != null) await Vm.LoadImageAsync(path);
+        if (path != null && Vm != null) await Vm.OpenPathAsync(path);
+    }
+
+    private async void OnSaveProjectClick(object? sender, RoutedEventArgs e) => await SaveProjectAsync(saveAs: false);
+    private async void OnSaveProjectAsClick(object? sender, RoutedEventArgs e) => await SaveProjectAsync(saveAs: true);
+
+    /// <summary>Saves to the current project file, or asks for a name the first time (or for Save as).</summary>
+    private async Task SaveProjectAsync(bool saveAs)
+    {
+        if (Vm is not { HasImage: true } vm) return;
+        Preview.FinishDraft(); // include a line that is still being drawn
+        string? target = saveAs ? null : vm.ProjectPath;
+        if (target == null)
+        {
+            var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = "Save project",
+                SuggestedFileName = vm.SuggestedProjectName,
+                DefaultExtension = SkeletonProject.Extension.TrimStart('.'),
+                SuggestedStartLocation = await LastFolderAsync(),
+                ShowOverwritePrompt = true,
+                FileTypeChoices = new[] { new FilePickerFileType("ImageSkeletonizer project") { Patterns = new[] { "*" + SkeletonProject.Extension } } },
+            });
+            target = file?.TryGetLocalPath();
+            if (file != null && target == null) { vm.ReportError("Projects can only be saved to a local folder."); return; }
+            if (target == null) return;
+            if (!MainWindowViewModel.IsProject(target)) target += SkeletonProject.Extension;
+        }
+        await vm.SaveProjectAsync(target);
     }
 
     private async void OnExportClick(object? sender, RoutedEventArgs e)

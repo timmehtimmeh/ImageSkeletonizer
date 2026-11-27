@@ -120,6 +120,37 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
 
     // ---------- Image / results ----------
 
+    // The opened image file, kept so it can be stored inside a project file.
+    private byte[]? _imageBytes;
+    private string? _imageFileName;
+
+    private string? _projectPath;
+    /// <summary>The .isk project file being edited, or null if the work hasn't been saved as a project yet.</summary>
+    public string? ProjectPath
+    {
+        get => _projectPath;
+        private set { this.RaiseAndSetIfChanged(ref _projectPath, value); UpdateTitle(); }
+    }
+
+    private bool _isDirty;
+    /// <summary>True when there are changes not yet saved to the project file.</summary>
+    public bool IsDirty
+    {
+        get => _isDirty;
+        private set { this.RaiseAndSetIfChanged(ref _isDirty, value); UpdateTitle(); }
+    }
+
+    private string _windowTitle = "Image Skeletonizer – single-line SVG for cutters";
+    public string WindowTitle { get => _windowTitle; private set => this.RaiseAndSetIfChanged(ref _windowTitle, value); }
+
+    private void UpdateTitle()
+    {
+        string? name = ProjectPath != null ? Path.GetFileName(ProjectPath) : _imageFileName;
+        WindowTitle = name == null
+            ? "Image Skeletonizer – single-line SVG for cutters"
+            : $"{(IsDirty ? "• " : "")}{name} – Image Skeletonizer";
+    }
+
     private string? _filePath;
     public string? FilePath { get => _filePath; private set => this.RaiseAndSetIfChanged(ref _filePath, value); }
 
@@ -283,10 +314,14 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
         {
             IsBusy = true;
             Status = $"Loading {Path.GetFileName(path)}…";
-            var gray = await Task.Run(() => GrayImage.Load(path));
-            Bitmap original;
-            await using (var fs = File.OpenRead(path)) original = new Bitmap(fs);
+            var bytes = await File.ReadAllBytesAsync(path);
+            var gray = await Task.Run(() => GrayImage.Load(new MemoryStream(bytes)));
+            var original = new Bitmap(new MemoryStream(bytes));
 
+            _imageBytes = bytes;
+            _imageFileName = Path.GetFileName(path);
+            ProjectPath = null;
+            IsDirty = false;
             _gray = gray;
             _raster = null;
             _rasterKey = null;
@@ -326,14 +361,123 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
         Raster = _resultRaster ?? CurrentRasterOptions(),
         Vector = _resultVector ?? CurrentVectorOptions(),
         Svg = new SvgOptions { WidthMm = WidthMm, StrokeWidthMm = StrokeWidthMm },
-        SourceFile = FilePath is null ? null : Path.GetFileName(FilePath),
+        SourceFile = _imageFileName,
         ThresholdUsed = _resultThreshold,
         AppVersion = SvgMetadata.EngineVersion,
         Created = DateTimeOffset.Now,
         ManualEdits = ManualEdits,
     });
 
-    public string SuggestedSvgName => FilePath is null ? "drawing.svg" : Path.GetFileNameWithoutExtension(FilePath) + ".svg";
+    public string SuggestedSvgName => BaseName + ".svg";
+
+    public string SuggestedProjectName => BaseName + SkeletonProject.Extension;
+
+    private string BaseName =>
+        ProjectPath != null ? Path.GetFileNameWithoutExtension(ProjectPath)
+        : _imageFileName != null ? Path.GetFileNameWithoutExtension(_imageFileName)
+        : "drawing";
+
+    public static bool IsProject(string path) => Path.GetExtension(path).Equals(SkeletonProject.Extension, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Saves the image, settings and current (edited) paths into a project file.</summary>
+    public async Task<bool> SaveProjectAsync(string path)
+    {
+        if (_imageBytes == null || _imageFileName == null) return false;
+        try
+        {
+            var project = new SkeletonProject
+            {
+                ImageFileName = _imageFileName,
+                ImageBytes = _imageBytes,
+                ImageWidth = ImageWidth,
+                ImageHeight = ImageHeight,
+                Paths = Paths.Where(p => p.Nodes.Count >= 2).Select(p => p.Clone()).ToList(),
+                Settings = new ExportSettings
+                {
+                    Raster = _resultRaster ?? CurrentRasterOptions(),
+                    Vector = _resultVector ?? CurrentVectorOptions(),
+                    Svg = new SvgOptions { WidthMm = WidthMm, StrokeWidthMm = StrokeWidthMm },
+                    SourceFile = _imageFileName,
+                    ThresholdUsed = _resultThreshold,
+                    ManualEdits = ManualEdits,
+                    AppVersion = SvgMetadata.EngineVersion,
+                    Created = DateTimeOffset.Now,
+                },
+            };
+            await Task.Run(() => project.Save(path));
+            ProjectPath = path;
+            FilePath = path;
+            IsDirty = false;
+            Settings.LastFolder = Path.GetDirectoryName(Path.GetFullPath(path));
+            Status = $"Saved project {Path.GetFileName(path)} ({project.Paths.Count} paths)";
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Status = $"Could not save project: {ex.Message}";
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Opens a project: the image, its settings and the saved paths exactly as they were (no re-trace), so editing
+    /// continues where it left off. The ink overlays and line suggestions are rebuilt in the background.
+    /// </summary>
+    public async Task LoadProjectAsync(string path)
+    {
+        string name = Path.GetFileName(path);
+        try
+        {
+            IsBusy = true;
+            Status = $"Opening project {name}…";
+            var project = await Task.Run(() => SkeletonProject.Load(path));
+            var gray = await Task.Run(() => GrayImage.Load(new MemoryStream(project.ImageBytes)));
+            var original = new Bitmap(new MemoryStream(project.ImageBytes));
+            var st = project.Settings;
+
+            _requestGen++; // drop any queued re-trace
+            _imageBytes = project.ImageBytes;
+            _imageFileName = project.ImageFileName;
+            _gray = gray;
+            _raster = null;
+            _rasterKey = null;
+            FilePath = path;
+            OriginalBitmap = original;
+            BinaryBitmap = null;
+            SkeletonBitmap = null;
+            Suggester = null;
+            _undo.Clear();
+            _redo.Clear();
+            UpdateHistoryState();
+            ImageWidth = gray.Width;
+            ImageHeight = gray.Height;
+            _keepWidthOnNextImage = false;
+
+            // Apply the project's settings without re-tracing (that would replace the saved paths).
+            _suppressReprocess = true;
+            try { ApplySettings(st); }
+            finally { _suppressReprocess = false; }
+            this.RaisePropertyChanged(nameof(HeightMm));
+
+            _resultRaster = st.Raster;
+            _resultVector = st.Vector;
+            _resultThreshold = st.ThresholdUsed;
+            ManualEdits = st.ManualEdits;
+            Paths = project.Paths;
+            HasImage = true;
+            ProjectPath = path;
+            IsDirty = false;
+            Settings.LastFolder = Path.GetDirectoryName(Path.GetFullPath(path));
+            IsBusy = false;
+            ShowCounts($"Opened project {name}");
+            _ = RefreshRasterOverlaysAsync(st.Raster); // overlays + suggestions for the saved settings
+        }
+        catch (Exception ex)
+        {
+            Status = $"Could not open project {name}: {ex.Message}";
+            IsBusy = false;
+        }
+    }
 
     public void ReportSaved(string where) => Status = $"Saved {Paths.Count(p => p.Nodes.Count >= 2)} paths to {where}";
 
@@ -342,7 +486,8 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
     public static bool IsSvg(string path) => Path.GetExtension(path).Equals(".svg", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Opens an image, or for an .svg loads only its saved settings.</summary>
-    public Task OpenPathAsync(string path) => IsSvg(path) ? LoadSettingsFromSvgAsync(path) : LoadImageAsync(path);
+    public Task OpenPathAsync(string path) =>
+        IsProject(path) ? LoadProjectAsync(path) : IsSvg(path) ? LoadSettingsFromSvgAsync(path) : LoadImageAsync(path);
 
     /// <summary>
     /// Reads the settings embedded in an SVG exported by this app and applies them. The SVG's paths are
@@ -391,6 +536,7 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
     /// <summary>Call after the preview has changed <see cref="Paths"/>.</summary>
     public void EndEdit()
     {
+        IsDirty = true;
         ManualEdits++;
         ShowCounts();
     }
@@ -428,6 +574,7 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
 
     private void Restore(HistoryState s, string note)
     {
+        IsDirty = true;
         _requestGen++; // drop any re-trace that was queued for the settings we're leaving
         Paths = s.Paths.Select(p => p.Clone()).ToList();
         ManualEdits = s.ManualEdits;
@@ -553,7 +700,11 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
                     SkeletonBitmap = skelBmp;
                 }
                 // Re-tracing replaces the paths (and any manual edits), so make it undoable.
-                if (_resultVector != null) PushUndo("Change settings");
+                if (_resultVector != null)
+                {
+                    PushUndo("Change settings");
+                    IsDirty = true; // a re-trace of an existing result is a change; the first trace of a new image isn't
+                }
                 Paths = paths;
                 ManualEdits = 0;
                 _resultRaster = ro;
@@ -594,7 +745,7 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
                 var (bb, sb) = OverlayBitmaps(res);
                 return (res, bb, sb);
             });
-            if (_resultRaster != ro) return; // user moved on
+            if (_resultRaster != ro || _gray != gray) return; // user moved on
             _raster = r;
             _rasterKey = ro;
             BinaryBitmap = b;

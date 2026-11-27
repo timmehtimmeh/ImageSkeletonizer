@@ -387,3 +387,118 @@ public class SuggestionTests
         Assert.Null(s.SuggestAt(paths, new Vec2(150, 142), 12));
     }
 }
+
+public class ProjectFileTests
+{
+    private static byte[] DrawingPng()
+    {
+        using var bmp = new SkiaSharp.SKBitmap(new SkiaSharp.SKImageInfo(240, 160));
+        using (var c = new SkiaSharp.SKCanvas(bmp))
+        using (var p = new SkiaSharp.SKPaint { Color = SkiaSharp.SKColors.Black, IsAntialias = true, Style = SkiaSharp.SKPaintStyle.Stroke, StrokeWidth = 5 })
+        {
+            c.Clear(SkiaSharp.SKColors.White);
+            c.DrawLine(20, 80, 220, 80, p);
+            c.DrawCircle(120, 80, 40, p);
+        }
+        using var data = bmp.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100);
+        return data.ToArray();
+    }
+
+    [Fact]
+    public void ProjectRoundTripsImageSettingsAndEditedPathsExactly()
+    {
+        var png = DrawingPng();
+        var raster = Raster.Process(GrayImage.Load(new MemoryStream(png)), new RasterOptions { FillHolesArea = 20 });
+        var vo = new VectorOptions { FitTolerance = 0.8, JoinAtJunctions = false };
+        var paths = Vectorizer.Vectorize(raster, vo);
+
+        // Simulate hand edits: move a node, make one a corner, add a drawn straight line.
+        paths[0].Nodes[0].MoveBy(new Vec2(3.25, -1.5));
+        paths[0].SetKind(0, NodeKind.Corner);
+        paths.Add(BezierPath.FromPolyline(new[] { new Vec2(10.123456, 10), new Vec2(50, 30), new Vec2(10, 60) }, true));
+
+        var project = new SkeletonProject
+        {
+            ImageFileName = "drawing.png",
+            ImageBytes = png,
+            ImageWidth = raster.Width,
+            ImageHeight = raster.Height,
+            Paths = paths,
+            Settings = new ExportSettings
+            {
+                Raster = new RasterOptions { FillHolesArea = 20 },
+                Vector = vo,
+                Svg = new SvgOptions { WidthMm = 87.5, StrokeWidthMm = 0.3 },
+                ThresholdUsed = raster.ThresholdUsed,
+                ManualEdits = 3,
+                AppVersion = "1.7.0",
+            },
+        };
+
+        var ms = new MemoryStream();
+        project.Save(ms);
+        ms.Position = 0;
+        var back = SkeletonProject.Load(ms);
+
+        Assert.Equal("drawing.png", back.ImageFileName);
+        Assert.Equal(png, back.ImageBytes);
+        Assert.Equal(240, back.ImageWidth);
+        Assert.Equal(project.Settings.Raster, back.Settings.Raster);
+        Assert.Equal(project.Settings.Vector, back.Settings.Vector);
+        Assert.Equal(project.Settings.Svg, back.Settings.Svg);
+        Assert.Equal(3, back.Settings.ManualEdits);
+        Assert.Equal(raster.ThresholdUsed, back.Settings.ThresholdUsed);
+
+        Assert.Equal(paths.Count, back.Paths.Count);
+        for (int i = 0; i < paths.Count; i++)
+        {
+            Assert.Equal(paths[i].Closed, back.Paths[i].Closed);
+            Assert.Equal(paths[i].Nodes.Count, back.Paths[i].Nodes.Count);
+            for (int k = 0; k < paths[i].Nodes.Count; k++)
+            {
+                var a = paths[i].Nodes[k];
+                var b = back.Paths[i].Nodes[k];
+                Assert.Equal(a.Kind, b.Kind);
+                Assert.True(Vec2.Distance(a.Pos, b.Pos) < 1e-4);
+                Assert.True(Vec2.Distance(a.In, b.In) < 1e-4);
+                Assert.True(Vec2.Distance(a.Out, b.Out) < 1e-4);
+                // Straight (retracted) handles must stay exactly retracted so segments stay straight.
+                Assert.Equal(a.In == a.Pos, b.In == b.Pos);
+                Assert.Equal(a.Out == a.Pos, b.Out == b.Pos);
+            }
+        }
+    }
+
+    [Fact]
+    public void ProjectContainsAReadyToUseSvg()
+    {
+        var png = DrawingPng();
+        var project = new SkeletonProject
+        {
+            ImageFileName = "d.png", ImageBytes = png, ImageWidth = 240, ImageHeight = 160,
+            Paths = new List<BezierPath> { BezierPath.FromPolyline(new[] { new Vec2(0, 0), new Vec2(10, 10) }, false) },
+            Settings = new ExportSettings(),
+        };
+        var ms = new MemoryStream();
+        project.Save(ms);
+        ms.Position = 0;
+        using var zip = new System.IO.Compression.ZipArchive(ms);
+        var names = zip.Entries.Select(e => e.FullName).ToList();
+        Assert.Contains("project.json", names);
+        Assert.Contains("image/d.png", names);
+        Assert.Contains("cut.svg", names);
+        using var r = new StreamReader(zip.GetEntry("cut.svg")!.Open());
+        Assert.Contains("M0 0 L10 10", r.ReadToEnd());
+    }
+
+    [Fact]
+    public void NonProjectFileIsRejectedClearly()
+    {
+        var ms = new MemoryStream();
+        using (var zip = new System.IO.Compression.ZipArchive(ms, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true))
+            zip.CreateEntry("something.txt");
+        ms.Position = 0;
+        var ex = Assert.Throws<InvalidDataException>(() => SkeletonProject.Load(ms));
+        Assert.Contains("project.json", ex.Message);
+    }
+}

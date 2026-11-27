@@ -8,7 +8,7 @@
         x:Class="ImageSkeletonizer.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Icon="/Assets/icon.ico"
-        Title="Image Skeletonizer – single-line SVG for cutters"
+        Title="{Binding WindowTitle}"
         Width="1280" Height="840" MinWidth="900" MinHeight="560"
         DragDrop.AllowDrop="True">
 
@@ -21,20 +21,25 @@
     <Border DockPanel.Dock="Top" Padding="10,8" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
       <DockPanel>
         <StackPanel Orientation="Horizontal" Spacing="8">
-          <Button Name="OpenButton" Content="Open image…" Click="OnOpenClick" />
+          <Button Name="OpenButton" Content="Open…" Click="OnOpenClick"
+                  ToolTip.Tip="Open a drawing (PNG, JPG, GIF, WebP) or a saved project (.isk) (Ctrl+O)" />
+          <Button Name="SaveProjectButton" Content="Save project" Click="OnSaveProjectClick" IsEnabled="{Binding HasImage}"
+                  ToolTip.Tip="Save the image, settings and your edited lines in one .isk file to continue later (Ctrl+S)" />
+          <Button Content="Save as…" Click="OnSaveProjectAsClick" IsEnabled="{Binding HasImage}"
+                  ToolTip.Tip="Save the project under a new name (Ctrl+Shift+S)" />
           <Button Content="Load settings…" Click="OnLoadSettingsClick"
                   ToolTip.Tip="Load the settings saved in an SVG exported by this app (you can also drag the SVG onto the window). Only the settings are loaded, not the paths." />
           <Button Name="ExportButton" Content="Export SVG…" Click="OnExportClick" IsEnabled="{Binding HasImage}" Classes="accent" />
           <Button Content="Fit" Click="OnFitClick" IsEnabled="{Binding HasImage}" ToolTip.Tip="Fit image to view (or double-click the preview)" />
         </StackPanel>
-        <StackPanel Orientation="Horizontal" Spacing="14" HorizontalAlignment="Right" VerticalAlignment="Center">
-          <TextBlock Text="Show:" VerticalAlignment="Center" Opacity="0.7" />
+        <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right" VerticalAlignment="Center">
+          
           <CheckBox Content="Original" IsChecked="{Binding ShowOriginal}" />
           <CheckBox Content="Ink mask" IsChecked="{Binding ShowBinary}" />
           <CheckBox Content="Skeleton px" IsChecked="{Binding ShowSkeleton}" />
           <CheckBox Content="Paths" IsChecked="{Binding ShowPaths}" />
-          <CheckBox Content="Color each path" IsChecked="{Binding ColorStrokes}" />
-          <CheckBox Content="Start/end marks" IsChecked="{Binding ShowEndpoints}" />
+          <CheckBox Content="Color paths" IsChecked="{Binding ColorStrokes}" />
+          <CheckBox Content="Start/end" IsChecked="{Binding ShowEndpoints}" />
         </StackPanel>
       </DockPanel>
     </Border>
@@ -205,9 +210,9 @@
       <Border Name="DropHint" IsVisible="{Binding !HasImage}" IsHitTestVisible="False"
               Margin="40" CornerRadius="12" BorderThickness="2" BorderBrush="{DynamicResource SystemControlForegroundBaseMediumLowBrush}">
         <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="8">
-          <TextBlock Text="Drop a drawing here" FontSize="24" HorizontalAlignment="Center" />
+          <TextBlock Text="Drop a drawing or project here" FontSize="24" HorizontalAlignment="Center" />
           <TextBlock Text="PNG, JPG, GIF or WebP line art · every line becomes one cut path" Opacity="0.65" HorizontalAlignment="Center" />
-          <TextBlock Text="Drop an SVG exported earlier to reuse its settings" Opacity="0.65" HorizontalAlignment="Center" />
+          <TextBlock Text="Drop a saved .isk project to keep editing · drop an exported SVG to reuse its settings" Opacity="0.65" HorizontalAlignment="Center" />
         </StackPanel>
       </Border>
       <Border Name="DropOverlay" IsVisible="False" IsHitTestVisible="False" Background="#3340A0FF"

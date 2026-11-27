@@ -10,7 +10,8 @@ including lettering — becomes **one** path down its centre, not an outline wit
 
 ## Features
 
-- Drag & drop an image onto the window, or use **Open image…**
+- Drag & drop an image onto the window, or use **Open…**
+- **Projects** (`.isk`): save the image, settings and your edited lines in one file and continue editing later
 - Drop an SVG exported earlier to reuse its settings on a new image (see below)
 - Opens PNG, JPG, GIF, WebP (lossy, lossless and transparent) and BMP; animated GIFs use their first frame
 - Automatic (Otsu) or manual threshold; inverted (light-on-dark) drawings; transparent PNG/GIF/WebP images are composited on white
@@ -119,6 +120,25 @@ last 100 steps and is cleared when a new image is opened. Exported SVGs record h
 (`manualEdits`). Loading settings from such an SVG re-traces with its settings; the hand edits themselves are
 not re-applied.
 
+## Projects: continue editing later
+
+**Save project** (**Ctrl+S**) stores everything about the current job in one `.isk` file:
+
+- the original image, byte for byte
+- the settings that produced the lines, and the export size
+- every line exactly as it is now: moved nodes, reshaped handles, smooth/corner nodes, deleted lines, lines you
+  drew or added from suggestions
+- a ready-to-use `cut.svg` of the current cut
+
+Open it again with **Open…** (**Ctrl+O**), by dragging it onto the window, or from the command line, and you are
+back where you left off: the lines are restored as saved, not re-traced. (Changing a setting afterwards re-traces
+as usual, and **Ctrl+Z** brings the edited lines back.) Once a project has a file name, **Ctrl+S** saves to it
+directly; **Save as…** (**Ctrl+Shift+S**) picks a new name. A **•** in the window title means there are unsaved
+changes. The undo history itself is not stored in the file.
+
+The `.isk` file is an ordinary zip archive (`project.json`, `image/<name>`, `cut.svg`), so the image and SVG
+can be pulled out with any unzip tool.
+
 ## Remembered settings
 
 The app remembers your settings between sessions: everything in the settings panel, the output width and line
@@ -167,7 +187,7 @@ From the command line the same works: `ImageSkeletonizer drawing.png previous-cu
 
 ## Project layout
 
-- `src/ImageSkeletonizer.Core` — image loading, thresholding, thinning, graph tracing, smoothing, Bézier fitting and editing operations, SVG writer (no UI dependencies)
+- `src/ImageSkeletonizer.Core` — image loading, thresholding, thinning, graph tracing, smoothing, Bézier fitting and editing operations, line suggestions, SVG writer, `.isk` project files (no UI dependencies)
 - `src/ImageSkeletonizer` — Avalonia desktop app
 - `src/ImageSkeletonizer.Cli` — command-line front end
 - `tests/ImageSkeletonizer.Tests` — xUnit tests that check every line, crossing and ring comes out as the expected number of single paths

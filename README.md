@@ -74,6 +74,27 @@ dotnet test
 | Smoothing strength / Curve rounding / Simplify | See *Features*. Turn **Smooth lines** off to get the raw centre line. |
 | Output width (mm) | Physical size written to the SVG. |
 
+## Settings stored in the SVG
+
+Every exported SVG records how it was made, so you can reproduce or tweak a cut later. The settings sit in
+the standard SVG `<metadata>` element (renderers and cutting software ignore it), plus a one-line comment
+you can read in any text editor:
+
+```xml
+<metadata id="imageskeletonizer-settings">
+  <isk:settings xmlns:isk="https://github.com/timmehtimmeh/ImageSkeletonizer/settings/1" formatVersion="1"
+                generator="ImageSkeletonizer 1.1.0" created="2026-11-26T20:23:47-08:00">
+    <isk:source file="drawing.png" width="1400" height="900" thresholdUsed="139" />
+    <isk:raster autoThreshold="true" threshold="128" invert="false" blurSigma="0" fillHolesArea="64" minSpeckArea="12" />
+    <isk:vector minSpurLength="8" spurWidthFactor="2" ... smooth="true" smoothPasses="6" curveRounds="2" />
+    <isk:svg widthMm="120" strokeWidthMm="0.2" decimals="2" />
+    <isk:result paths="30" closedPaths="2" points="1664" />
+  </isk:settings>
+</metadata>
+```
+
+`SvgMetadata.Read(svgText)` in the core library parses this back into the option objects.
+
 ## Project layout
 
 - `src/ImageSkeletonizer.Core` — image loading, thresholding, thinning, graph tracing, smoothing, SVG writer (no UI dependencies)

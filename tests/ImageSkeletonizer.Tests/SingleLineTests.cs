@@ -129,6 +129,45 @@ public class SingleLineTests
     }
 
     [Fact]
+    public void SettingsAreEmbeddedAndRoundTrip()
+    {
+        var strokes = new List<Stroke> { new(new List<Vec2> { new(0, 0), new(10, 10) }, false) };
+        var settings = new ExportSettings
+        {
+            Raster = new RasterOptions { AutoThreshold = false, Threshold = 97, Invert = true, BlurSigma = 1.25 },
+            Vector = new VectorOptions { Smooth = false, SmoothPasses = 11, JoinMaxTurnDegrees = 30, SpurWidthFactor = 2.5 },
+            Svg = new SvgOptions { WidthMm = 123.4, StrokeWidthMm = 0.3 },
+            SourceFile = "dragon & \"friends\".png",
+            ThresholdUsed = 97,
+            AppVersion = "1.1.0",
+            Created = new DateTimeOffset(2026, 11, 26, 20, 30, 0, TimeSpan.FromHours(-8)),
+        };
+        var svg = SvgWriter.Write(strokes, 200, 100, settings);
+
+        // Still a valid SVG with the drawing intact.
+        var doc = System.Xml.Linq.XDocument.Parse(svg);
+        Assert.Single(doc.Descendants(System.Xml.Linq.XName.Get("path", "http://www.w3.org/2000/svg")));
+        Assert.Single(doc.Descendants(System.Xml.Linq.XName.Get("metadata", "http://www.w3.org/2000/svg")));
+
+        var back = SvgMetadata.Read(svg);
+        Assert.NotNull(back);
+        Assert.Equal(settings.Raster, back!.Raster);
+        Assert.Equal(settings.Vector, back.Vector);
+        Assert.Equal(settings.Svg, back.Svg);
+        Assert.Equal(settings.SourceFile, back.SourceFile);
+        Assert.Equal(97, back.ThresholdUsed);
+        Assert.Equal("1.1.0", back.AppVersion);
+        Assert.Equal(settings.Created, back.Created);
+    }
+
+    [Fact]
+    public void SvgWithoutSettingsReadsAsNull()
+    {
+        var svg = SvgWriter.Write(new List<Stroke>(), 10, 10, new SvgOptions());
+        Assert.Null(SvgMetadata.Read(svg));
+    }
+
+    [Fact]
     public void SvgHasOnePathPerStrokeAndMillimetreSize()
     {
         var strokes = new List<Stroke>

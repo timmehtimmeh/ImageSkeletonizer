@@ -20,6 +20,11 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
     private RasterResult? _raster;
     private RasterOptions? _rasterKey;
 
+    // Options that produced the strokes currently shown (used for the SVG metadata).
+    private RasterOptions? _resultRaster;
+    private VectorOptions? _resultVector;
+    private int? _resultThreshold;
+
     public MainWindowViewModel()
     {
         _pipeline = _reprocess
@@ -186,6 +191,9 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
             BinaryBitmap = null;
             SkeletonBitmap = null;
             Strokes = Array.Empty<Stroke>();
+            _resultRaster = null;
+            _resultVector = null;
+            _resultThreshold = null;
             ImageWidth = gray.Width;
             ImageHeight = gray.Height;
             // Default physical size: the image at 96 dpi, capped to fit the H2D bed.
@@ -201,8 +209,16 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
         }
     }
 
-    public string BuildSvg() => SvgWriter.Write(Strokes, ImageWidth, ImageHeight,
-        new SvgOptions { WidthMm = WidthMm, StrokeWidthMm = StrokeWidthMm });
+    public string BuildSvg() => SvgWriter.Write(Strokes, ImageWidth, ImageHeight, new ExportSettings
+    {
+        Raster = _resultRaster ?? CurrentRasterOptions(),
+        Vector = _resultVector ?? CurrentVectorOptions(),
+        Svg = new SvgOptions { WidthMm = WidthMm, StrokeWidthMm = StrokeWidthMm },
+        SourceFile = FilePath is null ? null : Path.GetFileName(FilePath),
+        ThresholdUsed = _resultThreshold,
+        AppVersion = SvgMetadata.EngineVersion,
+        Created = DateTimeOffset.Now,
+    });
 
     public string SuggestedSvgName => FilePath is null ? "drawing.svg" : Path.GetFileNameWithoutExtension(FilePath) + ".svg";
 
@@ -283,6 +299,9 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
                     SkeletonBitmap = skelBmp;
                 }
                 Strokes = strokes;
+                _resultRaster = ro;
+                _resultVector = vo;
+                _resultThreshold = raster.ThresholdUsed;
                 int closed = strokes.Count(s => s.Closed);
                 int points = strokes.Sum(s => s.Points.Count);
                 Status = $"{ImageWidth}×{ImageHeight}px · threshold {raster.ThresholdUsed} · {strokes.Count} paths " +

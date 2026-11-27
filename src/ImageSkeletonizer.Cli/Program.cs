@@ -41,7 +41,11 @@ var sw = Stopwatch.StartNew();
 var img = GrayImage.Load(input);
 var raster = Raster.Process(img, ro);
 var strokes = Vectorizer.Vectorize(raster, vo);
-File.WriteAllText(output, SvgWriter.Write(strokes, raster.Width, raster.Height, so));
+File.WriteAllText(output, SvgWriter.Write(strokes, raster.Width, raster.Height, new ExportSettings
+{
+    Raster = ro, Vector = vo, Svg = so, SourceFile = Path.GetFileName(input),
+    ThresholdUsed = raster.ThresholdUsed, AppVersion = SvgMetadata.EngineVersion, Created = DateTimeOffset.Now,
+}));
 Console.WriteLine($"{img.Width}x{img.Height}, threshold {raster.ThresholdUsed}: {strokes.Count} strokes " +
                   $"({strokes.Count(s => s.Closed)} closed), {strokes.Sum(s => s.Points.Count)} points, {sw.ElapsedMilliseconds} ms -> {output}");
 return 0;

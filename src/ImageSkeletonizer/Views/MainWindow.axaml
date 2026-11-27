@@ -7,6 +7,7 @@
         mc:Ignorable="d" d:DesignWidth="1200" d:DesignHeight="800"
         x:Class="ImageSkeletonizer.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
+        Icon="/Assets/icon.ico"
         Title="Image Skeletonizer – single-line SVG for cutters"
         Width="1280" Height="840" MinWidth="900" MinHeight="560"
         DragDrop.AllowDrop="True">

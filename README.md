@@ -1,5 +1,7 @@
 # ImageSkeletonizer
 
+<img src="src/ImageSkeletonizer/Assets/icon.svg" width="96" alt="ImageSkeletonizer icon" align="right" />
+
 Turns greyscale line drawings (PNG/JPG from a tablet, scans, text) into **single-line SVG paths** for a
 drag-knife / blade cutter such as the Bambu Lab H2D cutting module. Every drawn line — however thick, and
 including lettering — becomes **one** path down its centre, not an outline with two sides.

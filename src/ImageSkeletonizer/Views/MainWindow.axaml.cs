@@ -23,12 +23,26 @@ public partial class MainWindow : Window
         Preview.EditStarting += (_, description) => Vm?.BeginEdit(description);
         Preview.EditCompleted += (_, _) => Vm?.EndEdit();
         Preview.SelectionChanged += (_, _) => UpdateEditButtons();
+        DrawToggle.IsCheckedChanged += (_, _) =>
+        {
+            bool on = DrawToggle.IsChecked == true;
+            if (Preview.DrawMode != on) Preview.DrawMode = on;
+            UpdateEditButtons();
+            Preview.Focus();
+        };
+        Preview.PropertyChanged += (_, args) =>
+        {
+            if (args.Property != ImageSkeletonizer.Controls.PreviewCanvas.DrawModeProperty) return;
+            if (DrawToggle.IsChecked != Preview.DrawMode) DrawToggle.IsChecked = Preview.DrawMode;
+            UpdateEditButtons();
+        };
         // Tunnel so shortcuts work wherever focus is (except while typing in a number box).
         AddHandler(KeyDownEvent, OnWindowKeyDown, RoutingStrategies.Tunnel);
     }
 
     private const string HintNone = "Click a path to edit it · double-click a path to add a node · Ctrl+click to extend a path or start a new one";
     private const string HintPath = "Click a node to show its handles · drag nodes to move them · double-click the path to add a node · Shift+Del deletes the path";
+    private const string HintDraw = "Drag to draw freehand · or click point to point, then double-click / Enter / right-click to finish · start or end on a line's end to continue it · click the first point to close · Backspace removes a point · Esc stops";
     private const string HintNode = "Drag the node or its blue handles · Alt+drag a handle for a sharp corner · double-click toggles smooth/corner · Del deletes · Ctrl+click at an end extends the path";
 
     private void UpdateEditButtons()
@@ -40,7 +54,12 @@ public partial class MainWindow : Window
         CornerNodeButton.IsEnabled = node && kind != NodeKind.Corner;
         DeleteNodeButton.IsEnabled = node;
         DeletePathButton.IsEnabled = path;
-        EditHint.Text = node ? HintNode : path ? HintPath : HintNone;
+        EditHint.Text = Preview.DrawMode ? HintDraw : node ? HintNode : path ? HintPath : HintNone;
+        ToolTip.SetTip(EditHint, EditHint.Text);
+        if (Preview.DrawMode)
+        {
+            SmoothNodeButton.IsEnabled = CornerNodeButton.IsEnabled = DeleteNodeButton.IsEnabled = false;
+        }
     }
 
     private void OnSmoothNodeClick(object? sender, RoutedEventArgs e) { Preview.SetSelectedKind(NodeKind.Smooth); Preview.Focus(); }
@@ -56,6 +75,35 @@ public partial class MainWindow : Window
 
         bool ctrl = (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0;
         bool shift = (e.KeyModifiers & KeyModifiers.Shift) != 0;
+
+        if (e.Key == Key.D && !ctrl && vm.HasImage)
+        {
+            Preview.DrawMode = !Preview.DrawMode;
+            e.Handled = true;
+            return;
+        }
+        if (Preview.DrawMode)
+        {
+            switch (e.Key)
+            {
+                case Key.Enter:
+                    Preview.FinishDraft();
+                    e.Handled = true;
+                    return;
+                case Key.Escape:
+                    if (Preview.HasDraft) Preview.FinishDraft();
+                    else Preview.DrawMode = false;
+                    e.Handled = true;
+                    return;
+                case Key.Back:
+                case Key.Delete:
+                case Key.Z when ctrl && !shift && Preview.HasDraft:
+                    // While drawing, these take back the last point rather than editing paths.
+                    if (Preview.RemoveLastDraftPoint()) { e.Handled = true; return; }
+                    break;
+            }
+        }
+
         switch (e.Key)
         {
             case Key.Z when ctrl && !shift:

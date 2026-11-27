@@ -156,14 +156,23 @@ public class DotTests
     private static SkiaSharp.SKPaint Fill => new() { Color = SkiaSharp.SKColors.Black, IsAntialias = true };
     private static SkiaSharp.SKPaint Line => new() { Color = SkiaSharp.SKColors.Black, IsAntialias = true, Style = SkiaSharp.SKPaintStyle.Stroke, StrokeWidth = 5, StrokeCap = SkiaSharp.SKStrokeCap.Round };
 
+    /// <summary>A small closed path: returns its centre and mean radius.</summary>
     private static bool IsDotCircle(BezierPath p, out Vec2 center, out double r)
     {
         center = default; r = 0;
-        if (!p.Closed || p.Nodes.Count != 4) return false;
-        center = new Vec2(p.Nodes.Average(n => n.Pos.X), p.Nodes.Average(n => n.Pos.Y));
+        if (!p.Closed) return false;
+        var pts = p.Flatten();
+        center = new Vec2(pts.Average(v => v.X), pts.Average(v => v.Y));
         var c = center;
+        r = pts.Average(v => Vec2.Distance(v, c));
+        return r < 20;
+    }
+
+    private static bool IsPerfectCircle(BezierPath p)
+    {
+        if (!p.Closed || p.Nodes.Count != 4) return false;
+        var c = new Vec2(p.Nodes.Average(n => n.Pos.X), p.Nodes.Average(n => n.Pos.Y));
         var rs = p.Nodes.Select(n => Vec2.Distance(n.Pos, c)).ToList();
-        r = rs.Average();
         return rs.Max() - rs.Min() < 1e-6;
     }
 
@@ -246,6 +255,38 @@ public class DotTests
         });
         Assert.Equal(2, paths.Count);
         Assert.DoesNotContain(paths, p => IsDotCircle(p, out _, out _));
+    }
+
+    [Fact]
+    public void RoundDotOutlineIsRoundAndCloseToTheDotEdge()
+    {
+        var paths = Run(c => c.DrawCircle(100, 80, 6, Fill));
+        var p = Assert.Single(paths);
+        var pts = p.Flatten();
+        var radii = pts.Select(v => Vec2.Distance(v, new Vec2(100, 80))).ToList();
+        Assert.InRange(radii.Min(), 5.0, 7.0);
+        Assert.InRange(radii.Max(), 5.0, 7.0);
+    }
+
+    [Fact]
+    public void OvalDotKeepsItsShape()
+    {
+        var paths = Run(c => c.DrawOval(150, 100, 7, 3.5f, Fill));
+        var p = Assert.Single(paths);
+        Assert.True(p.Closed);
+        var pts = p.Flatten();
+        double w = pts.Max(v => v.X) - pts.Min(v => v.X);
+        double h = pts.Max(v => v.Y) - pts.Min(v => v.Y);
+        Assert.InRange(w, 12.5, 15.5);
+        Assert.InRange(h, 6, 8.5);
+        Assert.False(IsPerfectCircle(p));
+    }
+
+    [Fact]
+    public void RoundDotsOptionGivesPerfectCircles()
+    {
+        var paths = Run(c => c.DrawOval(150, 100, 7, 3.5f, Fill), new VectorOptions { DotsFollowOutline = false });
+        Assert.True(IsPerfectCircle(Assert.Single(paths)));
     }
 
     [Fact]

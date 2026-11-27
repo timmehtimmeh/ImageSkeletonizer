@@ -66,7 +66,7 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
         nameof(MinSpeckArea), nameof(MinSpurLength), nameof(SpurWidthFactor), nameof(MergeJunctionFactor),
         nameof(JoinAtJunctions), nameof(JoinMaxTurnDegrees), nameof(Smooth), nameof(SmoothPasses),
         nameof(SimplifyTolerance), nameof(FitTolerance), nameof(CornerAngle), nameof(OptimizeOrder), nameof(MinStrokeLength),
-        nameof(DotsAsCircles), nameof(DotMaxElongation), nameof(DotSizePercent),
+        nameof(DotsAsCircles), nameof(DotMaxElongation), nameof(DotSizePercent), nameof(DotsFollowOutline),
     };
 
     public ReactiveCommand<Unit, Unit> ResetDefaultsCommand { get; }
@@ -162,6 +162,9 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
 
     private double _dotMaxElongation = 2.5;
     public double DotMaxElongation { get => _dotMaxElongation; set => this.RaiseAndSetIfChanged(ref _dotMaxElongation, value); }
+
+    private bool _dotsFollowOutline = true;
+    public bool DotsFollowOutline { get => _dotsFollowOutline; set => this.RaiseAndSetIfChanged(ref _dotsFollowOutline, value); }
 
     private double _dotSizePercent = 100;
     public double DotSizePercent { get => _dotSizePercent; set => this.RaiseAndSetIfChanged(ref _dotSizePercent, value); }
@@ -422,6 +425,7 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
         OptimizeOrder = v.OptimizeOrder; Smooth = v.Smooth; SmoothPasses = v.SmoothPasses;
         FitTolerance = v.FitTolerance; CornerAngle = v.CornerAngle; SimplifyTolerance = v.SimplifyTolerance;
         DotsAsCircles = v.DotsAsCircles; DotMaxElongation = v.DotMaxElongation; DotSizePercent = v.DotSizePercent;
+        DotsFollowOutline = v.DotsFollowOutline;
     }
 
     private void Reprocess()
@@ -448,6 +452,7 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
         OptimizeOrder = OptimizeOrder, Smooth = Smooth, SmoothPasses = SmoothPasses,
         FitTolerance = FitTolerance, CornerAngle = CornerAngle, SimplifyTolerance = SimplifyTolerance,
         DotsAsCircles = DotsAsCircles, DotMaxElongation = DotMaxElongation, DotSizePercent = DotSizePercent,
+        DotsFollowOutline = DotsFollowOutline,
     };
 
     // ---------- Processing ----------

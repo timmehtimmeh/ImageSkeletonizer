@@ -47,7 +47,10 @@ public sealed record VectorOptions
     /// <summary>How elongated a blob may be and still count as a dot (centre-line length ÷ blob radius).</summary>
     public double DotMaxElongation { get; init; } = 2.5;
 
-    /// <summary>Circle size relative to the dot (100 = same area as the dot).</summary>
+    /// <summary>Follow each dot's real outline (on) or use a perfect circle of the same size (off).</summary>
+    public bool DotsFollowOutline { get; init; } = true;
+
+    /// <summary>Dot size relative to the drawn dot (100 = the dot's own size).</summary>
     public double DotSizePercent { get; init; } = 100;
 
     /// <summary>Reorder/reverse strokes to reduce travel between cuts.</summary>
@@ -66,7 +69,7 @@ public static class Vectorizer
         ct.ThrowIfCancellationRequested();
         var paths = Vectorize(skeleton, r.Width, r.Height, o with { OptimizeOrder = false }, r.Distance, ct);
         foreach (var d in dots)
-            paths.Add(DotDetector.Circle(d.Center, Math.Max(0.5, d.Radius * o.DotSizePercent / 100.0)));
+            paths.Add(DotDetector.ToPath(d, o.DotsFollowOutline, o.DotSizePercent));
         return o.OptimizeOrder ? OrderPaths(paths) : paths;
     }
 

@@ -33,12 +33,13 @@ public sealed class PreviewCanvas : Control
     public static readonly StyledProperty<bool> ShowPathsProperty = AvaloniaProperty.Register<PreviewCanvas, bool>(nameof(ShowPaths), true);
     public static readonly StyledProperty<bool> ColorStrokesProperty = AvaloniaProperty.Register<PreviewCanvas, bool>(nameof(ColorStrokes), true);
     public static readonly StyledProperty<bool> ShowEndpointsProperty = AvaloniaProperty.Register<PreviewCanvas, bool>(nameof(ShowEndpoints), true);
+    public static readonly StyledProperty<bool> DrawModeProperty = AvaloniaProperty.Register<PreviewCanvas, bool>(nameof(DrawMode));
 
     static PreviewCanvas()
     {
         AffectsRender<PreviewCanvas>(OriginalProperty, BinaryProperty, SkeletonProperty, PathsProperty,
             ShowOriginalProperty, ShowBinaryProperty, ShowSkeletonProperty, ShowPathsProperty,
-            ColorStrokesProperty, ShowEndpointsProperty);
+            ColorStrokesProperty, ShowEndpointsProperty, DrawModeProperty);
         ClipToBoundsProperty.OverrideDefaultValue<PreviewCanvas>(true);
         FocusableProperty.OverrideDefaultValue<PreviewCanvas>(true);
     }
@@ -55,6 +56,12 @@ public sealed class PreviewCanvas : Control
     public bool ShowPaths { get => GetValue(ShowPathsProperty); set => SetValue(ShowPathsProperty, value); }
     public bool ColorStrokes { get => GetValue(ColorStrokesProperty); set => SetValue(ColorStrokesProperty, value); }
     public bool ShowEndpoints { get => GetValue(ShowEndpointsProperty); set => SetValue(ShowEndpointsProperty, value); }
+
+    /// <summary>
+    /// Draw tool: drag to draw a freehand line, or click to place points (double-click, Enter or right-click
+    /// finishes). Starting or ending on the free end of a line continues it; ending on the first point closes the shape.
+    /// </summary>
+    public bool DrawMode { get => GetValue(DrawModeProperty); set => SetValue(DrawModeProperty, value); }
 
     /// <summary>Raised just before the paths are modified (argument: a short description for undo).</summary>
     public event EventHandler<string>? EditStarting;
@@ -81,7 +88,7 @@ public sealed class PreviewCanvas : Control
 
     private Hit _hover;
 
-    private enum DragMode { None, Pan, Node, Handle }
+    private enum DragMode { None, Pan, Node, Handle, Draw }
 
     private DragMode _drag;
     private Point _dragStartScreen;
@@ -92,6 +99,22 @@ public sealed class PreviewCanvas : Control
     private bool _pressOnEmpty;
     private bool _handleIsOut;
     private int _handleNode = -1;
+
+    // ---- draw tool draft: anchors joined by straight segments or by freehand runs ----
+    private readonly List<Vec2> _anchors = new();
+    private readonly List<List<Vec2>?> _runs = new(); // _runs[i]: freehand samples between anchors i and i+1 (null = straight)
+    private List<Vec2>? _currentRun;
+    private bool _draftStartedThisPress;
+    private (BezierPath Path, bool AtStart)? _extendTarget;
+    private Vec2 _cursorImage;
+    private Snap _hoverSnap;
+
+    private readonly record struct Snap(Vec2 Pos, BezierPath? Path, bool AtStart, bool IsDraftStart)
+    {
+        public bool IsEndpoint => Path != null;
+    }
+
+    public bool HasDraft => _anchors.Count > 0;
 
     private const double HitRadiusPx = 8;
     private const double DragThresholdPx = 3;
@@ -195,6 +218,19 @@ public sealed class PreviewCanvas : Control
             SelectionChanged?.Invoke(this, EventArgs.Empty);
         }
         if (change.Property == ShowPathsProperty && !ShowPaths) ClearSelection();
+        if (change.Property == PathsProperty)
+        {
+            CancelDraft();
+            _hoverSnap = default;
+        }
+        if (change.Property == DrawModeProperty)
+        {
+            if (!DrawMode) FinishDraft();
+            else ClearSelection();
+            _hover = default;
+            _hoverSnap = default;
+            Cursor = DrawMode ? new Cursor(StandardCursorType.Cross) : Cursor.Default;
+        }
     }
 
     // ------------------------------------------------------------------ view
@@ -238,7 +274,7 @@ public sealed class PreviewCanvas : Control
 
     // ------------------------------------------------------------------ hit testing
 
-    private bool EditingEnabled => ShowPaths && Paths != null;
+    private bool EditingEnabled => ShowPaths && Paths != null && !DrawMode;
 
     /// <summary>Handles that are shown (and can be grabbed): the selected node's, and its neighbours' facing ones.</summary>
     private IEnumerable<(int node, bool outHandle)> VisibleHandles()
@@ -319,10 +355,16 @@ public sealed class PreviewCanvas : Control
         _editStarted = false;
         _pressOnEmpty = false;
 
-        // Middle / right button always pans.
+        // Middle / right button always pans (a right click without dragging also finishes a drawn line).
         if (!pt.Properties.IsLeftButtonPressed)
         {
             BeginDrag(DragMode.Pan, e);
+            return;
+        }
+
+        if (DrawMode)
+        {
+            DrawPress(e, img);
             return;
         }
 
@@ -397,7 +439,13 @@ public sealed class PreviewCanvas : Control
 
         if (_drag == DragMode.None)
         {
-            UpdateHover(img);
+            if (DrawMode)
+            {
+                _cursorImage = img;
+                _hoverSnap = FindSnap(img);
+                InvalidateVisual();
+            }
+            else UpdateHover(img);
             return;
         }
 
@@ -413,6 +461,14 @@ public sealed class PreviewCanvas : Control
         {
             case DragMode.Pan:
                 _offset = _dragStartOffset + (screen - _dragStartScreen);
+                InvalidateVisual();
+                break;
+
+            case DragMode.Draw when _currentRun != null:
+                var last = _currentRun.Count > 0 ? _currentRun[^1] : _anchors[^1];
+                if ((img - last).Length >= 0.75 / _zoom) _currentRun.Add(img);
+                _cursorImage = img;
+                _hoverSnap = FindSnap(img);
                 InvalidateVisual();
                 break;
 
@@ -438,7 +494,18 @@ public sealed class PreviewCanvas : Control
         var mode = _drag;
         _drag = DragMode.None;
         e.Pointer.Capture(null);
-        Cursor = Cursor.Default;
+        Cursor = DrawMode ? new Cursor(StandardCursorType.Cross) : Cursor.Default;
+
+        if (mode == DragMode.Draw)
+        {
+            DrawRelease(ToImage(e.GetPosition(this)));
+            return;
+        }
+        if (DrawMode)
+        {
+            if (mode == DragMode.Pan && !_dragMoved && e.InitialPressMouseButton == MouseButton.Right) FinishDraft();
+            return;
+        }
 
         if (_editStarted)
         {
@@ -597,6 +664,275 @@ public sealed class PreviewCanvas : Control
         return SetSelectedKind(_selPath!.Nodes[_selNode].Kind == NodeKind.Smooth ? NodeKind.Corner : NodeKind.Smooth);
     }
 
+    // ------------------------------------------------------------------ draw tool
+
+    /// <summary>Snap to the free end of an open path, or to the draft's first point (to close it).</summary>
+    private Snap FindSnap(Vec2 p)
+    {
+        double tol = HitRadiusPx / _zoom;
+        if (_anchors.Count >= 2 && Vec2.Distance(p, _anchors[0]) <= tol && _extendTarget == null)
+            return new Snap(_anchors[0], null, false, true);
+        Snap best = new(p, null, false, false);
+        double bestD = tol;
+        if (Paths != null)
+        {
+            foreach (var path in Paths)
+            {
+                if (path.Closed || path.Nodes.Count < 2) continue;
+                foreach (bool atStart in new[] { true, false })
+                {
+                    var q = atStart ? path.Start : path.End;
+                    double d = Vec2.Distance(p, q);
+                    if (d <= bestD) { bestD = d; best = new Snap(q, path, atStart, false); }
+                }
+            }
+        }
+        return best;
+    }
+
+    private void DrawPress(PointerPressedEventArgs e, Vec2 img)
+    {
+        if (e.ClickCount >= 2 && HasDraft)
+        {
+            // The first click of the double-click already placed the last point.
+            FinishDraft();
+            e.Handled = true;
+            return;
+        }
+
+        var snap = FindSnap(img);
+        _draftStartedThisPress = !HasDraft;
+        if (!HasDraft)
+        {
+            _anchors.Add(snap.Pos);
+            _extendTarget = snap.IsEndpoint ? (snap.Path!, snap.AtStart) : null;
+        }
+        else if (snap.IsDraftStart)
+        {
+            AddAnchor(snap.Pos, null);
+            FinishDraft(close: true);
+            e.Handled = true;
+            return;
+        }
+        else
+        {
+            if (Vec2.Distance(snap.Pos, _anchors[^1]) > 1e-6) AddAnchor(snap.Pos, null);
+            if (snap.IsEndpoint && !(_extendTarget is { } t && t.Path == snap.Path && t.AtStart == snap.AtStart))
+            {
+                // Clicking on another line's free end connects to it and finishes.
+                FinishDraft(endTarget: (snap.Path!, snap.AtStart));
+                e.Handled = true;
+                return;
+            }
+        }
+        _currentRun = new List<Vec2>();
+        _cursorImage = img;
+        BeginDrag(DragMode.Draw, e);
+        InvalidateVisual();
+    }
+
+    private void DrawRelease(Vec2 img)
+    {
+        var run = _currentRun;
+        _currentRun = null;
+        if (!_dragMoved || run == null || run.Count == 0)
+        {
+            InvalidateVisual(); // a click: the point placed on press stays, keep drawing
+            return;
+        }
+
+        var snap = FindSnap(img);
+        var end = snap.IsEndpoint || snap.IsDraftStart ? snap.Pos : img;
+        if (run.Count > 0 && Vec2.Distance(run[^1], end) < 1e-6) run.RemoveAt(run.Count - 1);
+        AddAnchor(end, run);
+
+        if (snap.IsDraftStart) FinishDraft(close: true);
+        else if (snap.IsEndpoint && !(_extendTarget is { } t && t.Path == snap.Path && t.AtStart == snap.AtStart))
+            FinishDraft(endTarget: (snap.Path!, snap.AtStart));
+        else if (_draftStartedThisPress) FinishDraft(); // a single freehand stroke is a complete line
+        else InvalidateVisual();
+    }
+
+    private void AddAnchor(Vec2 p, List<Vec2>? run)
+    {
+        _anchors.Add(p);
+        _runs.Add(run);
+    }
+
+    /// <summary>Removes the last placed point of the line being drawn. Returns false if there is no line in progress.</summary>
+    public bool RemoveLastDraftPoint()
+    {
+        if (!HasDraft) return false;
+        _anchors.RemoveAt(_anchors.Count - 1);
+        if (_runs.Count > 0) _runs.RemoveAt(_runs.Count - 1);
+        if (_anchors.Count == 0) _extendTarget = null;
+        InvalidateVisual();
+        return true;
+    }
+
+    public void CancelDraft()
+    {
+        if (!HasDraft && _currentRun == null) return;
+        _anchors.Clear();
+        _runs.Clear();
+        _currentRun = null;
+        _extendTarget = null;
+        _hoverSnap = default;
+        InvalidateVisual();
+    }
+
+    /// <summary>Turns the line being drawn into a path (joining it to the lines it starts/ends on).</summary>
+    public bool FinishDraft(bool close = false, (BezierPath Path, bool AtStart)? endTarget = null)
+    {
+        if (Paths == null || _anchors.Count < 2)
+        {
+            CancelDraft();
+            return false;
+        }
+
+        var nodes = BuildDraftNodes();
+        var startTarget = _extendTarget;
+        CancelDraft();
+        if (nodes.Count < 2) return false;
+
+        string description = startTarget != null || endTarget != null ? "Extend line" : "Draw line";
+        StartEdit(description);
+
+        int insertAt = Paths.Count;
+        var combined = new List<BezierNode>();
+        if (startTarget is { } st && Paths.Contains(st.Path))
+        {
+            // Put the existing line first, oriented so the end we started from is its last node.
+            var src = st.AtStart ? st.Path.Reversed() : st.Path.Clone();
+            combined.AddRange(src.Nodes);
+            insertAt = Paths.IndexOf(st.Path);
+            Paths.Remove(st.Path);
+            Join(combined, nodes);
+        }
+        else combined.AddRange(nodes);
+
+        bool closed = close;
+        if (endTarget is { } et)
+        {
+            if (startTarget is { } st2 && st2.Path == et.Path)
+            {
+                closed = true; // started and ended on the two ends of the same line
+            }
+            else if (Paths.Contains(et.Path))
+            {
+                var src = et.AtStart ? et.Path.Clone() : et.Path.Reversed();
+                int idx = Paths.IndexOf(et.Path);
+                Paths.Remove(et.Path);
+                if (idx < insertAt) insertAt--;
+                Join(combined, src.Nodes);
+            }
+        }
+
+        if (closed && combined.Count >= 3)
+        {
+            // Last node sits on the first; merge them.
+            var last = combined[^1];
+            combined[0].In = last.In;
+            combined[0].Kind = NodeKind.Corner;
+            combined.RemoveAt(combined.Count - 1);
+        }
+        else closed = false;
+
+        if (!closed)
+        {
+            combined[0].In = combined[0].Pos;
+            combined[^1].Out = combined[^1].Pos;
+        }
+        var path = new BezierPath(combined, closed);
+        Paths.Insert(Math.Clamp(insertAt, 0, Paths.Count), path);
+        _cache.Clear();
+        _selPath = path;
+        _selNode = -1;
+        InvalidateVisual();
+        EditCompleted?.Invoke(this, EventArgs.Empty);
+        SelectionChanged?.Invoke(this, EventArgs.Empty);
+        return true;
+    }
+
+    /// <summary>Appends <paramref name="tail"/> to <paramref name="head"/>; their touching nodes become one corner node.</summary>
+    private static void Join(List<BezierNode> head, List<BezierNode> tail)
+    {
+        if (head.Count == 0) { head.AddRange(tail); return; }
+        var joint = head[^1];
+        joint.Out = joint.Pos + (tail[0].Out - tail[0].Pos);
+        joint.Kind = NodeKind.Corner;
+        head.AddRange(tail.Skip(1));
+    }
+
+    private List<BezierNode> BuildDraftNodes()
+    {
+        // Drop consecutive duplicate anchors.
+        var anchors = new List<Vec2> { _anchors[0] };
+        var runs = new List<List<Vec2>?>();
+        for (int i = 1; i < _anchors.Count; i++)
+        {
+            var run = _runs[i - 1];
+            if (Vec2.Distance(_anchors[i], anchors[^1]) < 1e-6 && (run == null || run.Count == 0)) continue;
+            anchors.Add(_anchors[i]);
+            runs.Add(run);
+        }
+
+        var nodes = new List<BezierNode> { new(anchors[0], NodeKind.Corner) };
+        double tol = Math.Max(0.3, 1.2 / _zoom); // ~1 screen pixel
+        for (int i = 1; i < anchors.Count; i++)
+        {
+            var run = runs[i - 1];
+            if (run == null || run.Count < 2)
+            {
+                nodes.Add(new BezierNode(anchors[i], NodeKind.Corner));
+                continue;
+            }
+            var pts = new List<Vec2> { anchors[i - 1] };
+            pts.AddRange(run);
+            pts.Add(anchors[i]);
+            pts = Smoothing.Taubin(pts, closed: false, passes: 3);
+            var fitted = BezierFitter.Fit(pts, closed: false, tolerance: tol, cornerAngle: 70).Nodes;
+            Join(nodes, fitted);
+        }
+        return nodes;
+    }
+
+    private void DrawDraftOverlay(DrawingContext ctx, double s)
+    {
+        var accent = new SolidColorBrush(Color.FromRgb(255, 120, 0));
+        var pen = new Pen(accent, 2 * s, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
+        if (HasDraft)
+        {
+            for (int i = 1; i < _anchors.Count; i++)
+            {
+                var run = _runs[i - 1];
+                var prev = _anchors[i - 1];
+                if (run != null)
+                    foreach (var q in run) { ctx.DrawLine(pen, P(prev), P(q)); prev = q; }
+                ctx.DrawLine(pen, P(prev), P(_anchors[i]));
+            }
+            if (_currentRun != null && _currentRun.Count > 0)
+            {
+                var prev = _anchors[^1];
+                foreach (var q in _currentRun) { ctx.DrawLine(pen, P(prev), P(q)); prev = q; }
+            }
+            else if (_drag != DragMode.Draw)
+            {
+                // Rubber band from the last point to the cursor.
+                var dash = new Pen(accent, 1.5 * s, new DashStyle(new double[] { 4, 3 }, 0));
+                ctx.DrawLine(dash, P(_anchors[^1]), P(_hoverSnap.IsEndpoint || _hoverSnap.IsDraftStart ? _hoverSnap.Pos : _cursorImage));
+            }
+            var outline = new Pen(NodeStroke, 1.2 * s);
+            foreach (var a in _anchors)
+            {
+                double r = 3.5 * s;
+                ctx.DrawRectangle(accent, outline, new Rect(a.X - r, a.Y - r, 2 * r, 2 * r));
+            }
+        }
+        if (_hoverSnap.IsEndpoint || _hoverSnap.IsDraftStart)
+            ctx.DrawEllipse(null, new Pen(StartBrush, 2.5 * s), P(_hoverSnap.Pos), 9 * s, 9 * s);
+    }
+
     // ------------------------------------------------------------------ rendering
 
     public override void Render(DrawingContext context)
@@ -647,7 +983,8 @@ public sealed class PreviewCanvas : Control
                 }
             }
 
-            if (_selPath != null) DrawEditOverlay(context, _selPath, s);
+            if (_selPath != null && !DrawMode) DrawEditOverlay(context, _selPath, s);
+            if (DrawMode) DrawDraftOverlay(context, s);
         }
     }
 

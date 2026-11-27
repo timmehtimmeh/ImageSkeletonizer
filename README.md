@@ -23,9 +23,11 @@ including lettering — becomes **one** path down its centre, not an outline wit
   line is fitted with cubic Bézier curves (Schneider's algorithm). Sharp bends are detected and kept as corners.
   The SVG uses real curves (`C` commands), so files stay small and cut smoothly. Line end points stay put.
 - **Node editing** of the result, with **undo/redo** (see below)
-- Filled dots (eyes, nostrils, full stops) become small circles. A dot has no line inside it, so skeletonizing
-  would shrink it to a point; blobs about as long as they are wide are recognised and cut as a circle around
-  the dot instead, even when their soft edge touches a nearby line
+- Filled dots (eyes, nostrils, full stops) are cut around their edge. A dot has no line inside it, so
+  skeletonizing would shrink it to a point; blobs about as long as they are wide are recognised and their
+  outline is traced at sub-pixel precision (marching squares on the grey levels) and fitted with a smooth curve,
+  so oval and irregular dots keep their shape. Works even when a dot's soft edge touches a nearby line.
+  Optionally cut them as perfect circles instead
 - Live preview with layers (original, ink mask, skeleton pixels, paths), a different colour per path, and
   start/end markers, so you can see exactly how many cuts there will be. Mouse wheel zooms, drag pans, double-click fits.
 - Cut-order optimisation to reduce travel between strokes
@@ -78,9 +80,10 @@ dotnet test
 | Prune branches under / × stroke width | Removes short side branches that end in a free end, either below a fixed length or relative to the local stroke width. |
 | Merge crossings within × width | Thick crossings thin into two nearby junctions; this treats them as one so lines continue straight through. |
 | Continue paths straight through crossings / Max bend | At a junction, branches that line up within this angle are joined into one path. |
-| Turn dots into circles | Cut filled dots as circles instead of losing them. |
+| Cut dots around their edge | Cut filled dots around their outline instead of losing them. |
+| Follow each dot's shape | On: the cut follows the dot's real outline. Off: a perfect circle of the same size. |
 | Dot if no longer than × width | How elongated a blob may be and still count as a dot (2.5 accepts round and slightly oval dots). Raise to catch longer ovals; lower if short dashes become circles. |
-| Circle size | Circle area relative to the dot (100% = the dot's own size). |
+| Dot cut size | Size of the dot cut relative to the drawn dot (100% = the dot's own size). |
 | Smoothing strength | Removes pixel stair-steps before curve fitting. |
 | Curve fit tolerance | How far (px) a curve may stray from the traced line. Larger = fewer nodes, smoother curves. |
 | Keep corners sharper than | Bends sharper than this angle stay sharp corner nodes; 180 rounds everything. |
@@ -101,7 +104,8 @@ After tracing you can fix up any path in the preview before exporting.
 | Delete a node | Select it, press **Delete** (or **Delete node**). The curve is refitted across the gap. |
 | Delete a path | Select it, press **Shift+Delete** (or **Delete path**). |
 | Smooth / corner | **S** / **C**, the toolbar buttons, or double-click the node. Making a straight corner smooth pulls out new handles. |
-| Extend a path / draw a new one | Select an end node and **Ctrl+click** to add nodes beyond it. With nothing selected, **Ctrl+click** starts a new path. |
+| Draw new lines | Turn on **✎ Draw lines** (or press **D**). **Drag** to draw a freehand line, which is smoothed into curves. Or **click** point to point for straight segments and finish with a double-click, **Enter** or a right-click; you can mix clicks and drags in one line. Starting or ending on the free end of an existing line continues it (a green ring shows the snap); ending on your own first point closes the shape. **Backspace** takes back the last point, **Esc** finishes / leaves the tool. |
+| Extend a path quickly | In edit mode, select an end node and **Ctrl+click** to add nodes beyond it. With nothing selected, **Ctrl+click** starts a new path. |
 | Undo / redo | **Ctrl+Z** / **Ctrl+Y** (or **Ctrl+Shift+Z**), or the toolbar buttons. The tooltip names the step. |
 | Pan / zoom / fit | Drag empty space (or use the right/middle button), mouse wheel, double-click empty space. **Esc** deselects. |
 

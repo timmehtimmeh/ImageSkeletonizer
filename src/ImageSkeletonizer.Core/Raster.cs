@@ -42,6 +42,12 @@ public sealed class RasterResult
     /// joined to it only through faint edge pixels; in this mask they stay separate.
     /// </summary>
     public required byte[] Core { get; init; }
+
+    /// <summary>The grayscale image that was thresholded (after any blur).</summary>
+    public required byte[] Gray { get; init; }
+
+    /// <summary>Whether ink is light-on-dark.</summary>
+    public required bool Invert { get; init; }
 }
 
 public static class Raster
@@ -70,7 +76,7 @@ public static class Raster
         var core = new byte[w * h];
         for (int i = 0; i < core.Length; i++)
             if (bin[i] != 0 && (o.Invert ? gray[i] > tc : gray[i] <= tc)) core[i] = 1;
-        return new RasterResult { Width = w, Height = h, Binary = bin, Skeleton = skel, ThresholdUsed = t, Distance = dist, Core = core };
+        return new RasterResult { Width = w, Height = h, Binary = bin, Skeleton = skel, ThresholdUsed = t, Distance = dist, Core = core, Gray = gray, Invert = o.Invert };
     }
 
     /// <summary>Two-pass 3-4 chamfer distance transform (distance to background, in px).</summary>

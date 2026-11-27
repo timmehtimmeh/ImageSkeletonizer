@@ -101,18 +101,19 @@
           </Grid>
           <CheckBox Content="Optimize cut order (less travel)" IsChecked="{Binding OptimizeOrder}" />
 
-          <CheckBox Content="Turn dots (eyes, nostrils) into circles" IsChecked="{Binding DotsAsCircles}" Margin="0,8,0,0" />
+          <CheckBox Content="Cut dots (eyes, nostrils) around their edge" IsChecked="{Binding DotsAsCircles}" Margin="0,8,0,0" />
+          <CheckBox Content="Follow each dot's shape (off = perfect circle)" IsChecked="{Binding DotsFollowOutline}" IsEnabled="{Binding DotsAsCircles}" Margin="20,0,0,0" />
           <Grid ColumnDefinitions="*,Auto" Margin="0,4">
             <TextBlock Text="Dot if no longer than × width" VerticalAlignment="Center" />
             <NumericUpDown Grid.Column="1" Value="{Binding DotMaxElongation}" Minimum="0" Maximum="10" Increment="0.25" FormatString="0.00"
                            IsEnabled="{Binding DotsAsCircles}" />
           </Grid>
           <Grid ColumnDefinitions="*,Auto" Margin="0,4">
-            <TextBlock Text="Circle size (% of dot)" VerticalAlignment="Center" />
+            <TextBlock Text="Dot cut size (% of dot)" VerticalAlignment="Center" />
             <NumericUpDown Grid.Column="1" Value="{Binding DotSizePercent}" Minimum="10" Maximum="500" Increment="10" FormatString="0"
                            IsEnabled="{Binding DotsAsCircles}" />
           </Grid>
-          <TextBlock Classes="hint" Text="A filled dot has no line inside it, so it would shrink to a point and vanish. Blobs that are about as long as they are wide are cut as a circle around the dot instead. Raise the × width value to also catch longer ovals; lower it if short dashes turn into circles." />
+          <TextBlock Classes="hint" Text="A filled dot has no line inside it, so it would shrink to a point and vanish. Blobs that are about as long as they are wide are cut around their edge instead, following the dot's own shape. Raise the × width value to also catch longer ovals; lower it if short dashes turn into circles." />
 
           <TextBlock Classes="section" Text="3 · Smoothing &amp; curves" />
           <CheckBox Content="Smooth lines (fit curves)" IsChecked="{Binding Smooth}" />
@@ -164,6 +165,9 @@
         <StackPanel Orientation="Horizontal" Spacing="6" DockPanel.Dock="Left">
           <Button Name="UndoButton" Content="↶ Undo" Command="{Binding UndoCommand}" ToolTip.Tip="{Binding UndoTip}" />
           <Button Name="RedoButton" Content="↷ Redo" Command="{Binding RedoCommand}" ToolTip.Tip="{Binding RedoTip}" />
+          <Rectangle Width="1" Margin="6,2" Fill="{DynamicResource SystemControlForegroundBaseLowBrush}" />
+          <ToggleButton Name="DrawToggle" Content="✎ Draw lines" IsEnabled="{Binding HasImage}"
+                        ToolTip.Tip="Draw new lines: drag for freehand, or click point to point (D)" />
           <Rectangle Width="1" Margin="6,2" Fill="{DynamicResource SystemControlForegroundBaseLowBrush}" />
           <Button Name="SmoothNodeButton" Content="Smooth node" Click="OnSmoothNodeClick" IsEnabled="False"
                   ToolTip.Tip="Line up the selected node's handles so the curve flows through it (S)" />

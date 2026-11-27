@@ -157,7 +157,7 @@
               Margin="40" CornerRadius="12" BorderThickness="2" BorderBrush="{DynamicResource SystemControlForegroundBaseMediumLowBrush}">
         <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="8">
           <TextBlock Text="Drop a drawing here" FontSize="24" HorizontalAlignment="Center" />
-          <TextBlock Text="PNG or JPG line art · every line becomes one cut path" Opacity="0.65" HorizontalAlignment="Center" />
+          <TextBlock Text="PNG, JPG, GIF or WebP line art · every line becomes one cut path" Opacity="0.65" HorizontalAlignment="Center" />
           <TextBlock Text="Drop an SVG exported earlier to reuse its settings" Opacity="0.65" HorizontalAlignment="Center" />
         </StackPanel>
       </Border>

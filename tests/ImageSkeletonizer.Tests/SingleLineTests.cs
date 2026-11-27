@@ -128,6 +128,81 @@ public class SingleLineTests
         Assert.Equal(pts[^1], c[^1]);
     }
 
+    [Theory]
+    [InlineData(SKEncodedImageFormat.Png)]
+    [InlineData(SKEncodedImageFormat.Jpeg)]
+    [InlineData(SKEncodedImageFormat.Webp)]
+    public void DecodesCommonFormatsIncludingTransparency(SKEncodedImageFormat format)
+    {
+        // A transparent canvas with a black ring: must load as dark ink on white paper.
+        using var bmp = new SKBitmap(new SKImageInfo(200, 200, SKColorType.Rgba8888, SKAlphaType.Premul));
+        using (var canvas = new SKCanvas(bmp))
+        using (var paint = new SKPaint { Color = SKColors.Black, IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 12 })
+        {
+            canvas.Clear(format == SKEncodedImageFormat.Jpeg ? SKColors.White : SKColors.Transparent);
+            canvas.DrawCircle(100, 100, 60, paint);
+        }
+        using var data = bmp.Encode(format, 95);
+        Assert.NotNull(data);
+        var img = GrayImage.Load(new MemoryStream(data.ToArray()));
+        Assert.True(img[5, 5] > 230, "background should be white");
+        Assert.True(img[160, 100] < 60, "ring should be dark");
+        var strokes = Vectorizer.Vectorize(Raster.Process(img, new RasterOptions()), new VectorOptions());
+        Assert.True(Assert.Single(strokes).Closed);
+    }
+
+    [Fact]
+    public void DecodesTransparentAndAnimatedGif()
+    {
+        // Hand-built GIF89a: 2 frames 8x8, frame 1 has a black 2x8 bar on a transparent background,
+        // frame 2 is all black. Only the first frame should be used.
+        var gif = BuildTwoFrameGif();
+        var img = GrayImage.Load(new MemoryStream(gif));
+        Assert.Equal(8, img.Width);
+        Assert.True(img[0, 0] > 230, "transparent background should become white");
+        Assert.True(img[3, 4] < 30, "bar should be black");
+        Assert.True(img[7, 7] > 230, "second (all-black) frame must not be used");
+    }
+
+    private static byte[] BuildTwoFrameGif()
+    {
+        var b = new List<byte>();
+        b.AddRange("GIF89a"u8.ToArray());
+        b.AddRange(new byte[] { 8, 0, 8, 0, 0x80, 0, 0 });                 // 8x8, global table of 2 colours
+        b.AddRange(new byte[] { 255, 255, 255, 0, 0, 0 });               // 0 = white, 1 = black
+        b.AddRange(new byte[] { 0x21, 0xFF, 11 }); b.AddRange("NETSCAPE2.0"u8.ToArray()); b.AddRange(new byte[] { 3, 1, 0, 0, 0 });
+        void Frame(byte[] indices, bool transparent0)
+        {
+            b.AddRange(new byte[] { 0x21, 0xF9, 4, (byte)(transparent0 ? 0x05 : 0x04), 10, 0, 0, 0 }); // GCE
+            b.AddRange(new byte[] { 0x2C, 0, 0, 0, 0, 8, 0, 8, 0, 0 });  // image descriptor
+            b.Add(2);                                                     // LZW min code size
+            // Uncompressed-style LZW: clear code before every pixel keeps codes 3 bits wide.
+            var bits = new List<bool>();
+            void Code(int c) { for (int i = 0; i < 3; i++) bits.Add(((c >> i) & 1) == 1); }
+            foreach (var px in indices) { Code(4); Code(px); }
+            Code(5);
+            var bytes = new List<byte>();
+            for (int i = 0; i < bits.Count; i += 8)
+            {
+                byte v = 0;
+                for (int k = 0; k < 8 && i + k < bits.Count; k++) if (bits[i + k]) v |= (byte)(1 << k);
+                bytes.Add(v);
+            }
+            for (int i = 0; i < bytes.Count; i += 255)
+            {
+                var chunk = bytes.Skip(i).Take(255).ToArray();
+                b.Add((byte)chunk.Length); b.AddRange(chunk);
+            }
+            b.Add(0);
+        }
+        var f1 = new byte[64];
+        for (int y = 0; y < 8; y++) { f1[y * 8 + 3] = 1; f1[y * 8 + 4] = 1; }
+        Frame(f1, transparent0: true);
+        Frame(Enumerable.Repeat((byte)1, 64).ToArray(), transparent0: false);
+        b.Add(0x3B);
+        return b.ToArray();
+    }
+
     [Fact]
     public void SettingsAreEmbeddedAndRoundTrip()
     {

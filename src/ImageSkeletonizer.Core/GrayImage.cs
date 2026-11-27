@@ -27,9 +27,9 @@ public sealed class GrayImage
     }
 
     /// <summary>
-    /// Decodes PNG/JPG/BMP/WebP/etc. Transparent pixels are composited onto white,
-    /// so drawings exported with a transparent background work as expected.
-    /// JPEG EXIF orientation is honoured.
+    /// Decodes PNG, JPG, GIF, WebP, BMP (anything SkiaSharp can read). Transparent pixels are
+    /// composited onto white, so drawings exported with a transparent background work as expected.
+    /// Animated GIF/WebP files use their first frame. JPEG EXIF orientation is honoured.
     /// </summary>
     public static GrayImage Load(Stream stream)
     {

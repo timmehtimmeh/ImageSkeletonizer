@@ -86,7 +86,7 @@ public partial class MainWindow : Window
             AllowMultiple = false,
             FileTypeFilter = new[]
             {
-                new FilePickerFileType("Images") { Patterns = ImagePatterns, MimeTypes = new[] { "image/png", "image/jpeg" } },
+                new FilePickerFileType("Images (PNG, JPG, GIF, WebP, BMP)") { Patterns = ImagePatterns, MimeTypes = new[] { "image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp" } },
                 FilePickerFileTypes.All,
             },
         });

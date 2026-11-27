@@ -2,7 +2,7 @@
 
 <img src="src/ImageSkeletonizer/Assets/icon.svg" width="96" alt="ImageSkeletonizer icon" align="right" />
 
-Turns greyscale line drawings (PNG/JPG from a tablet, scans, text) into **single-line SVG paths** for a
+Turns greyscale line drawings (PNG, JPG, GIF, WebP or BMP from a tablet, scans, text) into **single-line SVG paths** for a
 drag-knife / blade cutter such as the Bambu Lab H2D cutting module. Every drawn line — however thick, and
 including lettering — becomes **one** path down its centre, not an outline with two sides.
 
@@ -12,7 +12,8 @@ including lettering — becomes **one** path down its centre, not an outline wit
 
 - Drag & drop an image onto the window, or use **Open image…**
 - Drop an SVG exported earlier to reuse its settings on a new image (see below)
-- Automatic (Otsu) or manual threshold; inverted (light-on-dark) drawings; transparent PNGs are composited on white
+- Opens PNG, JPG, GIF, WebP (lossy, lossless and transparent) and BMP; animated GIFs use their first frame
+- Automatic (Otsu) or manual threshold; inverted (light-on-dark) drawings; transparent PNG/GIF/WebP images are composited on white
 - Skeletonization to a 1-px centre line, then graph tracing into continuous strokes
 - Crossing lines (X, +, letters like *A*, *B*, *&*) continue straight through the crossing, so they stay
   long continuous cuts instead of being chopped into pieces

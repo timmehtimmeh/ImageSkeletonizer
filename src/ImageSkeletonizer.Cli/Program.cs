@@ -16,6 +16,8 @@ if (args.Length == 0 || args[0] is "-h" or "--help")
     Console.WriteLine("  --corner <deg>       turns sharper than this stay corners (default 60, 180 = never)");
     Console.WriteLine("  --no-smooth          output the raw traced pixel paths (straight segments)");
     Console.WriteLine("  --no-join            don't join strokes through junctions");
+    Console.WriteLine("  --fill-holes <px²>   fill gaps inside strokes smaller than this (default 12)");
+    Console.WriteLine("  --no-dots            don't turn dots (eyes etc.) into circles");
     return 0;
 }
 
@@ -37,6 +39,8 @@ for (int i = 1; i < args.Length; i++)
         case "--no-smooth": vo = vo with { Smooth = false }; break;
         case "--no-join": vo = vo with { JoinAtJunctions = false }; break;
         case "--fit": vo = vo with { FitTolerance = Next() }; break;
+        case "--fill-holes": ro = ro with { FillHolesArea = (int)Next() }; break;
+        case "--no-dots": vo = vo with { DotsAsCircles = false }; break;
         case "--corner": vo = vo with { CornerAngle = Next() }; break;
     }
 }

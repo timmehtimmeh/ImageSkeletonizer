@@ -67,9 +67,9 @@
           <TextBlock Classes="hint" Text="Softens ragged or noisy edges. Leave at 0 for fine pen lines." />
           <Grid ColumnDefinitions="*,Auto" Margin="0,4">
             <TextBlock Text="Fill holes under (px²)" VerticalAlignment="Center" />
-            <NumericUpDown Grid.Column="1" Value="{Binding FillHolesArea}" Minimum="0" Maximum="100000" Increment="16" FormatString="0" />
+            <NumericUpDown Grid.Column="1" Value="{Binding FillHolesArea}" Minimum="0" Maximum="100000" Increment="4" FormatString="0" />
           </Grid>
-          <TextBlock Classes="hint" Text="Gaps inside a stroke would turn into a small loop (a doubled cut). Raise this for patchy marker strokes; lower it if tiny closed letters such as 'e' or 'o' get filled." />
+          <TextBlock Classes="hint" Text="Gaps inside a stroke would turn into a small loop (a doubled cut). Raise this for patchy marker strokes; lower it if the insides of small letters such as 'e', 'o' or 'P' get filled in." />
           <Grid ColumnDefinitions="*,Auto" Margin="0,4">
             <TextBlock Text="Ignore specks under (px²)" VerticalAlignment="Center" />
             <NumericUpDown Grid.Column="1" Value="{Binding MinSpeckArea}" Minimum="0" Maximum="100000" Increment="4" FormatString="0" />
@@ -100,6 +100,19 @@
             <NumericUpDown Grid.Column="1" Value="{Binding MinStrokeLength}" Minimum="0" Maximum="1000" Increment="1" FormatString="0.#" />
           </Grid>
           <CheckBox Content="Optimize cut order (less travel)" IsChecked="{Binding OptimizeOrder}" />
+
+          <CheckBox Content="Turn dots (eyes, nostrils) into circles" IsChecked="{Binding DotsAsCircles}" Margin="0,8,0,0" />
+          <Grid ColumnDefinitions="*,Auto" Margin="0,4">
+            <TextBlock Text="Dot if no longer than × width" VerticalAlignment="Center" />
+            <NumericUpDown Grid.Column="1" Value="{Binding DotMaxElongation}" Minimum="0" Maximum="10" Increment="0.25" FormatString="0.00"
+                           IsEnabled="{Binding DotsAsCircles}" />
+          </Grid>
+          <Grid ColumnDefinitions="*,Auto" Margin="0,4">
+            <TextBlock Text="Circle size (% of dot)" VerticalAlignment="Center" />
+            <NumericUpDown Grid.Column="1" Value="{Binding DotSizePercent}" Minimum="10" Maximum="500" Increment="10" FormatString="0"
+                           IsEnabled="{Binding DotsAsCircles}" />
+          </Grid>
+          <TextBlock Classes="hint" Text="A filled dot has no line inside it, so it would shrink to a point and vanish. Blobs that are about as long as they are wide are cut as a circle around the dot instead. Raise the × width value to also catch longer ovals; lower it if short dashes turn into circles." />
 
           <TextBlock Classes="section" Text="3 · Smoothing &amp; curves" />
           <CheckBox Content="Smooth lines (fit curves)" IsChecked="{Binding Smooth}" />

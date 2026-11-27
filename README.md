@@ -23,6 +23,9 @@ including lettering — becomes **one** path down its centre, not an outline wit
   line is fitted with cubic Bézier curves (Schneider's algorithm). Sharp bends are detected and kept as corners.
   The SVG uses real curves (`C` commands), so files stay small and cut smoothly. Line end points stay put.
 - **Node editing** of the result, with **undo/redo** (see below)
+- Filled dots (eyes, nostrils, full stops) become small circles. A dot has no line inside it, so skeletonizing
+  would shrink it to a point; blobs about as long as they are wide are recognised and cut as a circle around
+  the dot instead, even when their soft edge touches a nearby line
 - Live preview with layers (original, ink mask, skeleton pixels, paths), a different colour per path, and
   start/end markers, so you can see exactly how many cuts there will be. Mouse wheel zooms, drag pans, double-click fits.
 - Cut-order optimisation to reduce travel between strokes
@@ -71,10 +74,13 @@ dotnet test
 |---|---|
 | Automatic threshold | Picks the ink/paper split with Otsu's method. Turn off to set it manually for faint pencil. |
 | Pre-blur | Softens ragged edges before thresholding. Keep at 0 for fine pen lines. |
-| Fill holes under | Pinholes inside a stroke smaller than this (px²) are filled so they don't become loops. Lower it if small closed letters (*e*, *o*, *a*) get filled in. |
+| Fill holes under | Pinholes inside a stroke smaller than this (px², default 12) are filled so they don't become loops. Lower it if the insides of small letters (*e*, *o*, *P*) get filled in. |
 | Prune branches under / × stroke width | Removes short side branches that end in a free end, either below a fixed length or relative to the local stroke width. |
 | Merge crossings within × width | Thick crossings thin into two nearby junctions; this treats them as one so lines continue straight through. |
 | Continue paths straight through crossings / Max bend | At a junction, branches that line up within this angle are joined into one path. |
+| Turn dots into circles | Cut filled dots as circles instead of losing them. |
+| Dot if no longer than × width | How elongated a blob may be and still count as a dot (2.5 accepts round and slightly oval dots). Raise to catch longer ovals; lower if short dashes become circles. |
+| Circle size | Circle area relative to the dot (100% = the dot's own size). |
 | Smoothing strength | Removes pixel stair-steps before curve fitting. |
 | Curve fit tolerance | How far (px) a curve may stray from the traced line. Larger = fewer nodes, smoother curves. |
 | Keep corners sharper than | Bends sharper than this angle stay sharp corner nodes; 180 rounds everything. |

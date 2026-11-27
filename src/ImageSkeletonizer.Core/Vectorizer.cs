@@ -38,6 +38,18 @@ public sealed record VectorOptions
     /// <summary>Douglas–Peucker tolerance in px used when smoothing is off (0 = keep every pixel).</summary>
     public double SimplifyTolerance { get; init; } = 0.6;
 
+    /// <summary>
+    /// Turn dots (separate blobs about as long as they are wide, such as eyes and nostrils) into small
+    /// circles. Without this they skeletonize to a point and disappear.
+    /// </summary>
+    public bool DotsAsCircles { get; init; } = true;
+
+    /// <summary>How elongated a blob may be and still count as a dot (centre-line length ÷ blob radius).</summary>
+    public double DotMaxElongation { get; init; } = 2.5;
+
+    /// <summary>Circle size relative to the dot (100 = same area as the dot).</summary>
+    public double DotSizePercent { get; init; } = 100;
+
     /// <summary>Reorder/reverse strokes to reduce travel between cuts.</summary>
     public bool OptimizeOrder { get; init; } = true;
 }
@@ -45,7 +57,18 @@ public sealed record VectorOptions
 public static class Vectorizer
 {
     public static List<BezierPath> Vectorize(RasterResult r, VectorOptions o, CancellationToken ct = default)
-        => Vectorize(r.Skeleton, r.Width, r.Height, o, r.Distance, ct);
+    {
+        if (!o.DotsAsCircles) return Vectorize(r.Skeleton, r.Width, r.Height, o, r.Distance, ct);
+
+        // Take dots out of the skeleton, trace the lines, then add the dots back as circles.
+        var skeleton = (byte[])r.Skeleton.Clone();
+        var dots = DotDetector.FindAndRemove(r, o.DotMaxElongation, skeleton);
+        ct.ThrowIfCancellationRequested();
+        var paths = Vectorize(skeleton, r.Width, r.Height, o with { OptimizeOrder = false }, r.Distance, ct);
+        foreach (var d in dots)
+            paths.Add(DotDetector.Circle(d.Center, Math.Max(0.5, d.Radius * o.DotSizePercent / 100.0)));
+        return o.OptimizeOrder ? OrderPaths(paths) : paths;
+    }
 
     public static List<BezierPath> Vectorize(byte[] skeleton, int w, int h, VectorOptions o, float[]? distance = null, CancellationToken ct = default)
     {

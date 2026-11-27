@@ -19,7 +19,7 @@ public sealed record RasterOptions
     /// Fill enclosed background holes smaller than this many pixels. Small holes inside a
     /// thick stroke would otherwise skeletonize into a loop, i.e. a doubled line.
     /// </summary>
-    public int FillHolesArea { get; init; } = 64;
+    public int FillHolesArea { get; init; } = 12;
 
     /// <summary>Remove ink specks smaller than this many pixels.</summary>
     public int MinSpeckArea { get; init; } = 12;
@@ -36,6 +36,12 @@ public sealed class RasterResult
 
     /// <summary>Approximate distance (px) from each ink pixel to the nearest background pixel, i.e. half the local stroke width.</summary>
     public required float[] Distance { get; init; }
+
+    /// <summary>
+    /// The dark core of the ink (ignoring the soft anti-aliased edge). A dot drawn close to a line is often
+    /// joined to it only through faint edge pixels; in this mask they stay separate.
+    /// </summary>
+    public required byte[] Core { get; init; }
 }
 
 public static class Raster
@@ -60,7 +66,11 @@ public static class Raster
 
         var skel = Thinning.Skeletonize(bin, w, h, ct);
         var dist = DistanceTransform(bin, w, h);
-        return new RasterResult { Width = w, Height = h, Binary = bin, Skeleton = skel, ThresholdUsed = t, Distance = dist };
+        int tc = o.Invert ? (t + 255) / 2 : t / 2;
+        var core = new byte[w * h];
+        for (int i = 0; i < core.Length; i++)
+            if (bin[i] != 0 && (o.Invert ? gray[i] > tc : gray[i] <= tc)) core[i] = 1;
+        return new RasterResult { Width = w, Height = h, Binary = bin, Skeleton = skel, ThresholdUsed = t, Distance = dist, Core = core };
     }
 
     /// <summary>Two-pass 3-4 chamfer distance transform (distance to background, in px).</summary>

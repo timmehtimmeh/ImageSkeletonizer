@@ -137,3 +137,122 @@ public class BezierTests
         Assert.Contains("M0 0 L10 0 L10 10 Z", svg);
     }
 }
+
+public class DotTests
+{
+    private static List<BezierPath> Run(Action<SkiaSharp.SKCanvas> draw, VectorOptions? vo = null)
+    {
+        using var bmp = new SkiaSharp.SKBitmap(new SkiaSharp.SKImageInfo(300, 200));
+        using (var c = new SkiaSharp.SKCanvas(bmp))
+        {
+            c.Clear(SkiaSharp.SKColors.White);
+            draw(c);
+        }
+        using var data = bmp.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100);
+        var img = GrayImage.Load(new MemoryStream(data.ToArray()));
+        return Vectorizer.Vectorize(Raster.Process(img, new RasterOptions()), vo ?? new VectorOptions());
+    }
+
+    private static SkiaSharp.SKPaint Fill => new() { Color = SkiaSharp.SKColors.Black, IsAntialias = true };
+    private static SkiaSharp.SKPaint Line => new() { Color = SkiaSharp.SKColors.Black, IsAntialias = true, Style = SkiaSharp.SKPaintStyle.Stroke, StrokeWidth = 5, StrokeCap = SkiaSharp.SKStrokeCap.Round };
+
+    private static bool IsDotCircle(BezierPath p, out Vec2 center, out double r)
+    {
+        center = default; r = 0;
+        if (!p.Closed || p.Nodes.Count != 4) return false;
+        center = new Vec2(p.Nodes.Average(n => n.Pos.X), p.Nodes.Average(n => n.Pos.Y));
+        var c = center;
+        var rs = p.Nodes.Select(n => Vec2.Distance(n.Pos, c)).ToList();
+        r = rs.Average();
+        return rs.Max() - rs.Min() < 1e-6;
+    }
+
+    [Fact]
+    public void FilledDotBecomesCircleOfTheSameSize()
+    {
+        var paths = Run(c => c.DrawCircle(100, 80, 6, Fill));
+        var p = Assert.Single(paths);
+        Assert.True(IsDotCircle(p, out var center, out var r));
+        Assert.True(Vec2.Distance(center, new Vec2(100, 80)) < 0.75);
+        Assert.InRange(r, 5, 7.5);
+    }
+
+    [Fact]
+    public void DotsAreDroppedWhenTheOptionIsOff()
+    {
+        var paths = Run(c => c.DrawCircle(100, 80, 6, Fill), new VectorOptions { DotsAsCircles = false });
+        Assert.DoesNotContain(paths, p => IsDotCircle(p, out _, out _));
+    }
+
+    [Fact]
+    public void DotTouchingALineOnlyAtItsSoftEdgeIsStillADot()
+    {
+        // A dot whose anti-aliased edge just touches a line (like an eye drawn close to a head outline).
+        void Draw(SkiaSharp.SKCanvas c)
+        {
+            c.DrawLine(40, 60, 260, 60, Line);
+            c.DrawCircle(120, 66.6f, 3.4f, Fill);
+        }
+        // Precondition: in the full ink mask the dot and line are one blob; only the dark core separates them.
+        using (var bmp = new SkiaSharp.SKBitmap(new SkiaSharp.SKImageInfo(300, 200)))
+        {
+            using (var c = new SkiaSharp.SKCanvas(bmp)) { c.Clear(SkiaSharp.SKColors.White); Draw(c); }
+            using var data = bmp.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100);
+            var r = Raster.Process(GrayImage.Load(new MemoryStream(data.ToArray())), new RasterOptions());
+            Assert.Equal(1, Components(r.Binary, r.Width, r.Height));
+            Assert.Equal(2, Components(r.Core, r.Width, r.Height));
+        }
+
+        var paths = Run(Draw);
+        Assert.Single(paths, p => IsDotCircle(p, out _, out _));
+        var line = Assert.Single(paths, p => !IsDotCircle(p, out _, out _));
+        Assert.True(line.Length > 200); // the line itself is intact
+    }
+
+    private static int Components(byte[] m, int w, int h)
+    {
+        var seen = new bool[m.Length];
+        int n = 0;
+        var st = new Stack<int>();
+        for (int i = 0; i < m.Length; i++)
+        {
+            if (m[i] == 0 || seen[i]) continue;
+            n++;
+            st.Push(i); seen[i] = true;
+            while (st.Count > 0)
+            {
+                int p = st.Pop(), x = p % w, y = p / w;
+                for (int dy = -1; dy <= 1; dy++)
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    int nx = x + dx, ny = y + dy;
+                    if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+                    int q = ny * w + nx;
+                    if (m[q] == 0 || seen[q]) continue;
+                    seen[q] = true; st.Push(q);
+                }
+            }
+        }
+        return n;
+    }
+
+    [Fact]
+    public void ShortDashesAndLinesStayLines()
+    {
+        var paths = Run(c =>
+        {
+            c.DrawLine(40, 60, 70, 60, Line);   // short dash, 6x as long as wide
+            c.DrawLine(40, 120, 260, 120, Line);
+        });
+        Assert.Equal(2, paths.Count);
+        Assert.DoesNotContain(paths, p => IsDotCircle(p, out _, out _));
+    }
+
+    [Fact]
+    public void CircleSizeFollowsPercentage()
+    {
+        var paths = Run(c => c.DrawCircle(100, 80, 6, Fill), new VectorOptions { DotSizePercent = 50 });
+        Assert.True(IsDotCircle(Assert.Single(paths), out _, out var r));
+        Assert.InRange(r, 2.5, 3.75);
+    }
+}

@@ -66,6 +66,7 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
         nameof(MinSpeckArea), nameof(MinSpurLength), nameof(SpurWidthFactor), nameof(MergeJunctionFactor),
         nameof(JoinAtJunctions), nameof(JoinMaxTurnDegrees), nameof(Smooth), nameof(SmoothPasses),
         nameof(SimplifyTolerance), nameof(FitTolerance), nameof(CornerAngle), nameof(OptimizeOrder), nameof(MinStrokeLength),
+        nameof(DotsAsCircles), nameof(DotMaxElongation), nameof(DotSizePercent),
     };
 
     public ReactiveCommand<Unit, Unit> ResetDefaultsCommand { get; }
@@ -130,7 +131,7 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
     private double _blurSigma;
     public double BlurSigma { get => _blurSigma; set => this.RaiseAndSetIfChanged(ref _blurSigma, value); }
 
-    private int _fillHolesArea = 64;
+    private int _fillHolesArea = 12;
     public int FillHolesArea { get => _fillHolesArea; set => this.RaiseAndSetIfChanged(ref _fillHolesArea, value); }
 
     private int _minSpeckArea = 12;
@@ -155,6 +156,15 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
 
     private double _minStrokeLength = 6;
     public double MinStrokeLength { get => _minStrokeLength; set => this.RaiseAndSetIfChanged(ref _minStrokeLength, value); }
+
+    private bool _dotsAsCircles = true;
+    public bool DotsAsCircles { get => _dotsAsCircles; set => this.RaiseAndSetIfChanged(ref _dotsAsCircles, value); }
+
+    private double _dotMaxElongation = 2.5;
+    public double DotMaxElongation { get => _dotMaxElongation; set => this.RaiseAndSetIfChanged(ref _dotMaxElongation, value); }
+
+    private double _dotSizePercent = 100;
+    public double DotSizePercent { get => _dotSizePercent; set => this.RaiseAndSetIfChanged(ref _dotSizePercent, value); }
 
     private bool _optimizeOrder = true;
     public bool OptimizeOrder { get => _optimizeOrder; set => this.RaiseAndSetIfChanged(ref _optimizeOrder, value); }
@@ -411,6 +421,7 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
         JoinAtJunctions = v.JoinAtJunctions; JoinMaxTurnDegrees = v.JoinMaxTurnDegrees; MinStrokeLength = v.MinStrokeLength;
         OptimizeOrder = v.OptimizeOrder; Smooth = v.Smooth; SmoothPasses = v.SmoothPasses;
         FitTolerance = v.FitTolerance; CornerAngle = v.CornerAngle; SimplifyTolerance = v.SimplifyTolerance;
+        DotsAsCircles = v.DotsAsCircles; DotMaxElongation = v.DotMaxElongation; DotSizePercent = v.DotSizePercent;
     }
 
     private void Reprocess()
@@ -436,6 +447,7 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
         JoinAtJunctions = JoinAtJunctions, JoinMaxTurnDegrees = JoinMaxTurnDegrees, MinStrokeLength = MinStrokeLength,
         OptimizeOrder = OptimizeOrder, Smooth = Smooth, SmoothPasses = SmoothPasses,
         FitTolerance = FitTolerance, CornerAngle = CornerAngle, SimplifyTolerance = SimplifyTolerance,
+        DotsAsCircles = DotsAsCircles, DotMaxElongation = DotMaxElongation, DotSizePercent = DotSizePercent,
     };
 
     // ---------- Processing ----------

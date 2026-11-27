@@ -127,7 +127,7 @@ opened an image from. They are saved automatically a moment after each change (a
 
 - Windows: `%APPDATA%\ImageSkeletonizer\settings.json`
 - Linux: `~/.config/ImageSkeletonizer/settings.json`
-- macOS: `~/Library/Application Support/ImageSkeletonizer/settings.json`
+- macOS: `~/.config/ImageSkeletonizer/settings.json` (.NET uses the same location as on Linux, not `~/Library`)
 
 The remembered output width is used for the first image you open; later images start at their 96 dpi size as
 before. **Reset to defaults** resets the processing settings (and that is remembered too). Delete the file to

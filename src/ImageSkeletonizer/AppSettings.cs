@@ -7,7 +7,7 @@ namespace ImageSkeletonizer;
 /// <summary>
 /// The settings remembered between sessions. Stored as JSON in the user's application-data folder
 /// (%APPDATA%\ImageSkeletonizer\settings.json on Windows, ~/.config/ImageSkeletonizer/settings.json on Linux,
-/// ~/Library/Application Support/ImageSkeletonizer/settings.json on macOS).
+/// and also ~/.config/ImageSkeletonizer/settings.json on macOS, where .NET maps ApplicationData to ~/.config).
 /// Missing values fall back to the defaults, so files from older versions still load.
 /// </summary>
 public sealed class AppSettings

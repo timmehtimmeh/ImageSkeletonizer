@@ -16,6 +16,7 @@ if (args.Length == 0 || args[0] is "-h" or "--help")
     Console.WriteLine("  --corner <deg>       turns sharper than this stay corners (default 60, 180 = never)");
     Console.WriteLine("  --no-smooth          output the raw traced pixel paths (straight segments)");
     Console.WriteLine("  --no-join            don't join strokes through junctions");
+    Console.WriteLine("  --suggest-at <x,y>   also add the line the app would suggest near this pixel");
     Console.WriteLine("  --fill-holes <px²>   fill gaps inside strokes smaller than this (default 12)");
     Console.WriteLine("  --no-dots            don't cut dots (eyes etc.)");
     Console.WriteLine("  --round-dots         cut dots as perfect circles instead of following their shape");
@@ -47,10 +48,27 @@ for (int i = 1; i < args.Length; i++)
     }
 }
 
+Vec2? suggestAt = null;
+for (int i = 1; i < args.Length - 1; i++)
+    if (args[i] == "--suggest-at")
+    {
+        var xy = args[i + 1].Split(',');
+        suggestAt = new Vec2(double.Parse(xy[0], CultureInfo.InvariantCulture), double.Parse(xy[1], CultureInfo.InvariantCulture));
+    }
+
 var sw = Stopwatch.StartNew();
 var img = GrayImage.Load(input);
 var raster = Raster.Process(img, ro);
 var strokes = Vectorizer.Vectorize(raster, vo);
+if (suggestAt is { } at)
+{
+    // Debug aid: add the line the app would suggest near this point.
+    var sg = new LineSuggester(raster, vo);
+    var sug = sg.SuggestAt(strokes, at, 12);
+    Console.WriteLine(sug == null ? "no suggestion" :
+        $"suggestion: {sug.Nodes.Count} nodes, length {sug.Length:0.0}px, from {sug.Start} to {sug.End}");
+    if (sug != null) strokes.Add(sug);
+}
 File.WriteAllText(output, SvgWriter.Write(strokes, raster.Width, raster.Height, new ExportSettings
 {
     Raster = ro, Vector = vo, Svg = so, SourceFile = Path.GetFileName(input),

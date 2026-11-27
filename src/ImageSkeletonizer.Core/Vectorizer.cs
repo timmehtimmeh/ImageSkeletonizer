@@ -88,26 +88,28 @@ public static class Vectorizer
         {
             if (s.Points.Count < 2) continue;
             if (s.Length < o.MinStrokeLength) continue;
-            bool closed = s.Closed && s.Points.Count >= 3;
-            // Sample at pixel centres.
-            var pts = s.Points.Select(p => new Vec2(p.X + 0.5, p.Y + 0.5)).ToList();
-            BezierPath path;
-            if (o.Smooth)
-            {
-                if (o.SmoothPasses > 0) pts = Smoothing.Taubin(pts, closed, o.SmoothPasses);
-                path = BezierFitter.Fit(pts, closed, o.FitTolerance, o.CornerAngle);
-            }
-            else
-            {
-                if (o.SimplifyTolerance > 0) pts = Smoothing.Simplify(pts, closed, o.SimplifyTolerance);
-                path = BezierPath.FromPolyline(pts, closed);
-            }
+            var path = StrokeToPath(s, o);
             if (path.Nodes.Count >= 2) result.Add(path);
             ct.ThrowIfCancellationRequested();
         }
 
         if (o.OptimizeOrder) result = OrderPaths(result);
         return result;
+    }
+
+    /// <summary>Smooths and fits one traced pixel stroke (pixel coordinates) into a cut path.</summary>
+    public static BezierPath StrokeToPath(Stroke s, VectorOptions o, Vec2 offset = default)
+    {
+        bool closed = s.Closed && s.Points.Count >= 3;
+        // Sample at pixel centres.
+        var pts = s.Points.Select(p => new Vec2(p.X + 0.5 + offset.X, p.Y + 0.5 + offset.Y)).ToList();
+        if (o.Smooth)
+        {
+            if (o.SmoothPasses > 0) pts = Smoothing.Taubin(pts, closed, o.SmoothPasses);
+            return BezierFitter.Fit(pts, closed, o.FitTolerance, o.CornerAngle);
+        }
+        if (o.SimplifyTolerance > 0) pts = Smoothing.Simplify(pts, closed, o.SimplifyTolerance);
+        return BezierPath.FromPolyline(pts, closed);
     }
 
     /// <summary>Greedy nearest-neighbour ordering, reversing open paths where that's shorter.</summary>

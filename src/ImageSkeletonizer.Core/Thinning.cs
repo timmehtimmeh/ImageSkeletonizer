@@ -8,7 +8,7 @@ namespace ImageSkeletonizer.Core;
 /// </summary>
 public static class Thinning
 {
-    public static byte[] Skeletonize(byte[] mask, int w, int h, CancellationToken ct = default)
+    public static byte[] Skeletonize(byte[] mask, int w, int h, CancellationToken ct = default, bool removeStaircases = true)
     {
         // Work on a padded copy so neighbour lookups never go out of bounds.
         int pw = w + 2, ph = h + 2;
@@ -40,7 +40,9 @@ public static class Thinning
                     int p2 = img[i + nb[0]], p3 = img[i + nb[1]], p4 = img[i + nb[2]], p5 = img[i + nb[3]];
                     int p6 = img[i + nb[4]], p7 = img[i + nb[5]], p8 = img[i + nb[6]], p9 = img[i + nb[7]];
                     int b = p2 + p3 + p4 + p5 + p6 + p7 + p8 + p9;
-                    if (b < 2 || b > 6) continue;
+                    // Lu & Wang (1986): require 3+ neighbours (instead of Zhang–Suen's 2) so the tips of
+                    // diagonal strokes are not eaten away pass after pass.
+                    if (b < 3 || b > 6) continue;
                     int a = (p2 == 0 && p3 == 1 ? 1 : 0) + (p3 == 0 && p4 == 1 ? 1 : 0) + (p4 == 0 && p5 == 1 ? 1 : 0)
                           + (p5 == 0 && p6 == 1 ? 1 : 0) + (p6 == 0 && p7 == 1 ? 1 : 0) + (p7 == 0 && p8 == 1 ? 1 : 0)
                           + (p8 == 0 && p9 == 1 ? 1 : 0) + (p9 == 0 && p2 == 1 ? 1 : 0);
@@ -61,7 +63,7 @@ public static class Thinning
             fg.RemoveAll(i => img[i] == 0);
         }
 
-        RemoveStaircases(img, pw, fg, nb);
+        if (removeStaircases) RemoveStaircases(img, pw, fg, nb);
 
         var result = new byte[w * h];
         for (int y = 0; y < h; y++)

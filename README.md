@@ -14,7 +14,8 @@ including lettering — becomes **one** path down its centre, not an outline wit
 - Drop an SVG exported earlier to reuse its settings on a new image (see below)
 - Opens PNG, JPG, GIF, WebP (lossy, lossless and transparent) and BMP; animated GIFs use their first frame
 - Automatic (Otsu) or manual threshold; inverted (light-on-dark) drawings; transparent PNG/GIF/WebP images are composited on white
-- Skeletonization to a 1-px centre line, then graph tracing into continuous strokes
+- Skeletonization to a 1-px centre line (Zhang–Suen with the Lu–Wang correction, so the tips of diagonal
+  strokes are not eroded), then graph tracing into continuous strokes
 - Crossing lines (X, +, letters like *A*, *B*, *&*) continue straight through the crossing, so they stay
   long continuous cuts instead of being chopped into pieces
 - Cleans up thinning artefacts: forks at the ends of thick strokes, small spurs, and pinholes inside strokes
@@ -23,6 +24,8 @@ including lettering — becomes **one** path down its centre, not an outline wit
   line is fitted with cubic Bézier curves (Schneider's algorithm). Sharp bends are detected and kept as corners.
   The SVG uses real curves (`C` commands), so files stay small and cut smoothly. Line end points stay put.
 - **Node editing** of the result, with **undo/redo** (see below)
+- **Suggested lines**: hovering near a part of the drawing that has no cut line shows a line traced from the
+  drawing's skeleton; one click adds it
 - Filled dots (eyes, nostrils, full stops) are cut around their edge. A dot has no line inside it, so
   skeletonizing would shrink it to a point; blobs about as long as they are wide are recognised and their
   outline is traced at sub-pixel precision (marching squares on the grey levels) and fitted with a smooth curve,
@@ -104,6 +107,7 @@ After tracing you can fix up any path in the preview before exporting.
 | Delete a node | Select it, press **Delete** (or **Delete node**). The curve is refitted across the gap. |
 | Delete a path | Select it, press **Shift+Delete** (or **Delete path**). |
 | Smooth / corner | **S** / **C**, the toolbar buttons, or double-click the node. Making a straight corner smooth pulls out new handles. |
+| Add a missing line | With **Suggest missing lines** on, hover near part of the drawing that has no cut line (for example a short mouth line that was pruned as a stray branch). A dashed blue line follows that part of the drawing and connects to the line it grows from; **click** to add it. Works in edit mode (over empty space) and in the draw tool. |
 | Draw new lines | Turn on **✎ Draw lines** (or press **D**). **Drag** to draw a freehand line, which is smoothed into curves. Or **click** point to point for straight segments and finish with a double-click, **Enter** or a right-click; you can mix clicks and drags in one line. Starting or ending on the free end of an existing line continues it (a green ring shows the snap); ending on your own first point closes the shape. **Backspace** takes back the last point, **Esc** finishes / leaves the tool. |
 | Extend a path quickly | In edit mode, select an end node and **Ctrl+click** to add nodes beyond it. With nothing selected, **Ctrl+click** starts a new path. |
 | Undo / redo | **Ctrl+Z** / **Ctrl+Y** (or **Ctrl+Shift+Z**), or the toolbar buttons. The tooltip names the step. |

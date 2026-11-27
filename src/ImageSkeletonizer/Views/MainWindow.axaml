@@ -168,6 +168,8 @@
           <Rectangle Width="1" Margin="6,2" Fill="{DynamicResource SystemControlForegroundBaseLowBrush}" />
           <ToggleButton Name="DrawToggle" Content="✎ Draw lines" IsEnabled="{Binding HasImage}"
                         ToolTip.Tip="Draw new lines: drag for freehand, or click point to point (D)" />
+          <CheckBox Content="Suggest missing lines" IsChecked="{Binding ShowSuggestions}" VerticalAlignment="Center"
+                    ToolTip.Tip="When the cursor is near part of the drawing that has no cut line, show a suggested line that follows it; click to add it" />
           <Rectangle Width="1" Margin="6,2" Fill="{DynamicResource SystemControlForegroundBaseLowBrush}" />
           <Button Name="SmoothNodeButton" Content="Smooth node" Click="OnSmoothNodeClick" IsEnabled="False"
                   ToolTip.Tip="Line up the selected node's handles so the curve flows through it (S)" />
@@ -190,6 +192,8 @@
                        Binary="{Binding BinaryBitmap}"
                        Skeleton="{Binding SkeletonBitmap}"
                        Paths="{Binding Paths}"
+                       Suggester="{Binding Suggester}"
+                       ShowSuggestions="{Binding ShowSuggestions}"
                        ImageWidth="{Binding ImageWidth}"
                        ImageHeight="{Binding ImageHeight}"
                        ShowOriginal="{Binding ShowOriginal}"

@@ -34,6 +34,8 @@ public sealed class PreviewCanvas : Control
     public static readonly StyledProperty<bool> ColorStrokesProperty = AvaloniaProperty.Register<PreviewCanvas, bool>(nameof(ColorStrokes), true);
     public static readonly StyledProperty<bool> ShowEndpointsProperty = AvaloniaProperty.Register<PreviewCanvas, bool>(nameof(ShowEndpoints), true);
     public static readonly StyledProperty<bool> DrawModeProperty = AvaloniaProperty.Register<PreviewCanvas, bool>(nameof(DrawMode));
+    public static readonly StyledProperty<LineSuggester?> SuggesterProperty = AvaloniaProperty.Register<PreviewCanvas, LineSuggester?>(nameof(Suggester));
+    public static readonly StyledProperty<bool> ShowSuggestionsProperty = AvaloniaProperty.Register<PreviewCanvas, bool>(nameof(ShowSuggestions), true);
 
     static PreviewCanvas()
     {
@@ -62,6 +64,12 @@ public sealed class PreviewCanvas : Control
     /// finishes). Starting or ending on the free end of a line continues it; ending on the first point closes the shape.
     /// </summary>
     public bool DrawMode { get => GetValue(DrawModeProperty); set => SetValue(DrawModeProperty, value); }
+
+    /// <summary>Source of suggested lines for parts of the drawing that have no path yet.</summary>
+    public LineSuggester? Suggester { get => GetValue(SuggesterProperty); set => SetValue(SuggesterProperty, value); }
+
+    /// <summary>Show a suggested line when the cursor is near an untraced part of the drawing; a click adds it.</summary>
+    public bool ShowSuggestions { get => GetValue(ShowSuggestionsProperty); set => SetValue(ShowSuggestionsProperty, value); }
 
     /// <summary>Raised just before the paths are modified (argument: a short description for undo).</summary>
     public event EventHandler<string>? EditStarting;
@@ -115,6 +123,11 @@ public sealed class PreviewCanvas : Control
     }
 
     public bool HasDraft => _anchors.Count > 0;
+
+    // ---- suggested line under the cursor ----
+    private BezierPath? _suggestion;
+    private BezierPath? _pendingSuggestion;
+    private Point _cursorScreen;
 
     private const double HitRadiusPx = 8;
     private const double DragThresholdPx = 3;
@@ -222,6 +235,13 @@ public sealed class PreviewCanvas : Control
         {
             CancelDraft();
             _hoverSnap = default;
+            Suggester?.Invalidate();
+            _suggestion = null;
+        }
+        if (change.Property == SuggesterProperty || (change.Property == ShowSuggestionsProperty && !ShowSuggestions))
+        {
+            _suggestion = null;
+            InvalidateVisual();
         }
         if (change.Property == DrawModeProperty)
         {
@@ -388,7 +408,7 @@ public sealed class PreviewCanvas : Control
                     int idx = hit.Path!.InsertNode(hit.Segment, hit.T);
                     Select(hit.Path, idx);
                     Invalidate(hit.Path);
-                    EditCompleted?.Invoke(this, EventArgs.Empty);
+                    RaiseEditCompleted();
                     e.Handled = true;
                     return;
                 case HitKind.Node:
@@ -419,6 +439,7 @@ public sealed class PreviewCanvas : Control
                 break;
             default:
                 _pressOnEmpty = true;
+                _pendingSuggestion = _suggestion; // a click (not a drag) here adds the suggested line
                 BeginDrag(DragMode.Pan, e);
                 break;
         }
@@ -439,13 +460,19 @@ public sealed class PreviewCanvas : Control
 
         if (_drag == DragMode.None)
         {
+            _cursorScreen = screen;
             if (DrawMode)
             {
                 _cursorImage = img;
                 _hoverSnap = FindSnap(img);
+                UpdateSuggestion(img);
                 InvalidateVisual();
             }
-            else UpdateHover(img);
+            else
+            {
+                UpdateHover(img);
+                UpdateSuggestion(img);
+            }
             return;
         }
 
@@ -509,10 +536,15 @@ public sealed class PreviewCanvas : Control
 
         if (_editStarted)
         {
-            EditCompleted?.Invoke(this, EventArgs.Empty);
+            RaiseEditCompleted();
             SelectionChanged?.Invoke(this, EventArgs.Empty); // node kind may have changed (Alt+drag)
         }
-        else if (mode == DragMode.Pan && _pressOnEmpty && !_dragMoved) ClearSelection();
+        else if (mode == DragMode.Pan && _pressOnEmpty && !_dragMoved)
+        {
+            if (_pendingSuggestion != null) AcceptSuggestion(_pendingSuggestion);
+            else ClearSelection();
+        }
+        _pendingSuggestion = null;
         _editStarted = false;
         _hover = default;
         UpdateHover(ToImage(e.GetPosition(this)));
@@ -608,7 +640,7 @@ public sealed class PreviewCanvas : Control
             Select(np, 0);
             Invalidate(np);
         }
-        EditCompleted?.Invoke(this, EventArgs.Empty);
+        RaiseEditCompleted();
         _dragLastImage = img;
     }
 
@@ -641,7 +673,7 @@ public sealed class PreviewCanvas : Control
         }
         _cache.Remove(p);
         InvalidateVisual();
-        EditCompleted?.Invoke(this, EventArgs.Empty);
+        RaiseEditCompleted();
         SelectionChanged?.Invoke(this, EventArgs.Empty);
         return true;
     }
@@ -653,7 +685,7 @@ public sealed class PreviewCanvas : Control
         StartEdit(kind == NodeKind.Smooth ? "Make node smooth" : "Make node corner");
         p.SetKind(_selNode, kind);
         Invalidate(p);
-        EditCompleted?.Invoke(this, EventArgs.Empty);
+        RaiseEditCompleted();
         SelectionChanged?.Invoke(this, EventArgs.Empty);
         return true;
     }
@@ -662,6 +694,75 @@ public sealed class PreviewCanvas : Control
     {
         if (!HasSelectedNode) return false;
         return SetSelectedKind(_selPath!.Nodes[_selNode].Kind == NodeKind.Smooth ? NodeKind.Corner : NodeKind.Smooth);
+    }
+
+    // ------------------------------------------------------------------ suggestions
+
+    private void RaiseEditCompleted()
+    {
+        Suggester?.Invalidate();
+        _suggestion = null;
+        EditCompleted?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void UpdateSuggestion(Vec2 img)
+    {
+        BezierPath? next = null;
+        bool allowed = ShowSuggestions && ShowPaths && Suggester != null && Paths != null && _drag == DragMode.None && !HasDraft
+                       && (DrawMode ? !(_hoverSnap.IsEndpoint || _hoverSnap.IsDraftStart) : _hover.Kind == HitKind.None);
+        if (allowed)
+        {
+            double reach = Math.Max(1.5, 10 / _zoom); // ~10 screen pixels
+            next = Suggester!.SuggestAt(Paths!, img, reach);
+        }
+        bool changed = (next == null) != (_suggestion == null) ||
+                       (next != null && (next.Nodes.Count != _suggestion!.Nodes.Count || next.Start != _suggestion.Start || next.End != _suggestion.End));
+        _suggestion = next;
+        if (!DrawMode) Cursor = next != null ? new Cursor(StandardCursorType.Hand) : _hover.Kind == HitKind.None ? Cursor.Default : Cursor;
+        if (changed || next != null) InvalidateVisual();
+    }
+
+    private void AcceptSuggestion(BezierPath path)
+    {
+        if (Paths == null) return;
+        StartEdit("Add suggested line");
+        Paths.Add(path);
+        _selPath = path;
+        _selNode = -1;
+        InvalidateVisual();
+        RaiseEditCompleted();
+        SelectionChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void DrawSuggestion(DrawingContext ctx, double s)
+    {
+        if (_suggestion == null) return;
+        var geo = new StreamGeometry();
+        using (var g = geo.Open())
+        {
+            g.BeginFigure(P(_suggestion.Nodes[0].Pos), false);
+            for (int i = 0; i < _suggestion.SegmentCount; i++)
+            {
+                var (_, c1, c2, end) = _suggestion.Segment(i);
+                g.CubicBezierTo(P(c1), P(c2), P(end));
+            }
+            g.EndFigure(false);
+        }
+        var glow = new SolidColorBrush(Color.FromArgb(70, 0, 160, 255));
+        ctx.DrawGeometry(null, new Pen(glow, 9 * s, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round), geo);
+        ctx.DrawGeometry(null, new Pen(new SolidColorBrush(Color.FromRgb(0, 120, 230)), 2.2 * s,
+            new DashStyle(new double[] { 2.5, 1.5 }, 0), lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round), geo);
+    }
+
+    private void DrawSuggestionLabel(DrawingContext ctx)
+    {
+        if (_suggestion == null) return;
+        var text = new FormattedText("Click to add this line", System.Globalization.CultureInfo.CurrentCulture,
+            FlowDirection.LeftToRight, Typeface.Default, 12, Brushes.White);
+        var pos = new Point(_cursorScreen.X + 14, _cursorScreen.Y + 16);
+        ctx.DrawRectangle(new SolidColorBrush(Color.FromArgb(220, 0, 90, 190)), null,
+            new Rect(pos.X - 5, pos.Y - 3, text.Width + 10, text.Height + 6), 4, 4);
+        ctx.DrawText(text, pos);
     }
 
     // ------------------------------------------------------------------ draw tool
@@ -702,6 +803,7 @@ public sealed class PreviewCanvas : Control
 
         var snap = FindSnap(img);
         _draftStartedThisPress = !HasDraft;
+        _pendingSuggestion = HasDraft ? null : _suggestion;
         if (!HasDraft)
         {
             _anchors.Add(snap.Pos);
@@ -735,6 +837,16 @@ public sealed class PreviewCanvas : Control
     {
         var run = _currentRun;
         _currentRun = null;
+        if (!_dragMoved && _pendingSuggestion != null && _anchors.Count == 1)
+        {
+            // A plain click next to an untraced line accepts the suggestion instead of starting a line.
+            var sug = _pendingSuggestion;
+            _pendingSuggestion = null;
+            CancelDraft();
+            AcceptSuggestion(sug);
+            return;
+        }
+        _pendingSuggestion = null;
         if (!_dragMoved || run == null || run.Count == 0)
         {
             InvalidateVisual(); // a click: the point placed on press stays, keep drawing
@@ -849,7 +961,7 @@ public sealed class PreviewCanvas : Control
         _selPath = path;
         _selNode = -1;
         InvalidateVisual();
-        EditCompleted?.Invoke(this, EventArgs.Empty);
+        RaiseEditCompleted();
         SelectionChanged?.Invoke(this, EventArgs.Empty);
         return true;
     }
@@ -985,7 +1097,9 @@ public sealed class PreviewCanvas : Control
 
             if (_selPath != null && !DrawMode) DrawEditOverlay(context, _selPath, s);
             if (DrawMode) DrawDraftOverlay(context, s);
+            DrawSuggestion(context, s);
         }
+        if (ShowPaths) DrawSuggestionLabel(context);
     }
 
     private void DrawEditOverlay(DrawingContext ctx, BezierPath p, double s)

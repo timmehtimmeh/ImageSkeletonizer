@@ -91,6 +91,13 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
     private List<BezierPath> _paths = new();
     public List<BezierPath> Paths { get => _paths; private set => this.RaiseAndSetIfChanged(ref _paths, value); }
 
+    /// <summary>Suggests lines for parts of the current trace that have no path (built from the same raster).</summary>
+    private LineSuggester? _suggester;
+    public LineSuggester? Suggester { get => _suggester; private set => this.RaiseAndSetIfChanged(ref _suggester, value); }
+
+    private bool _showSuggestions = true;
+    public bool ShowSuggestions { get => _showSuggestions; set => this.RaiseAndSetIfChanged(ref _showSuggestions, value); }
+
     private int _manualEdits;
     public int ManualEdits { get => _manualEdits; private set => this.RaiseAndSetIfChanged(ref _manualEdits, value); }
 
@@ -243,6 +250,7 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
             BinaryBitmap = null;
             SkeletonBitmap = null;
             Paths = new List<BezierPath>();
+            Suggester = null;
             ManualEdits = 0;
             _resultRaster = null;
             _resultVector = null;
@@ -386,6 +394,7 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
             try { ApplyProcessingOptions(s.Raster, s.Vector); }
             finally { _suppressReprocess = false; }
             if (_rasterKey != s.Raster) _ = RefreshRasterOverlaysAsync(s.Raster);
+            else if (_raster != null) Suggester = new LineSuggester(_raster, s.Vector);
         }
         UpdateHistoryState();
         ShowCounts(note);
@@ -503,6 +512,7 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
                 ManualEdits = 0;
                 _resultRaster = ro;
                 _resultVector = vo;
+                Suggester = new LineSuggester(raster, vo);
                 _resultThreshold = raster.ThresholdUsed;
                 string note = _pendingNote != null ? _pendingNote + " · " : "";
                 _pendingNote = null;
@@ -543,6 +553,7 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
             _rasterKey = ro;
             BinaryBitmap = b;
             SkeletonBitmap = s;
+            if (_resultVector != null) Suggester = new LineSuggester(r, _resultVector);
         }
         catch
         {

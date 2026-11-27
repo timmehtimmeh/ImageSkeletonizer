@@ -297,3 +297,93 @@ public class DotTests
         Assert.InRange(r, 2.5, 3.75);
     }
 }
+
+public class SuggestionTests
+{
+    private static RasterResult Raster(Action<SkiaSharp.SKCanvas, SkiaSharp.SKPaint> draw)
+    {
+        using var bmp = new SkiaSharp.SKBitmap(new SkiaSharp.SKImageInfo(300, 200));
+        using (var c = new SkiaSharp.SKCanvas(bmp))
+        using (var paint = new SkiaSharp.SKPaint { Color = SkiaSharp.SKColors.Black, IsAntialias = true, Style = SkiaSharp.SKPaintStyle.Stroke, StrokeWidth = 5, StrokeCap = SkiaSharp.SKStrokeCap.Round })
+        {
+            c.Clear(SkiaSharp.SKColors.White);
+            draw(c, paint);
+        }
+        using var data = bmp.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100);
+        return ImageSkeletonizer.Core.Raster.Process(GrayImage.Load(new MemoryStream(data.ToArray())), new RasterOptions());
+    }
+
+    [Fact]
+    public void ShortBranchThatWasPrunedIsSuggestedAndConnectsToTheLine()
+    {
+        // A long line with a short branch (like a mouth line off a snout); the branch is pruned as a spur.
+        var r = Raster((c, p) =>
+        {
+            c.DrawLine(30, 100, 270, 100, p);
+            c.DrawLine(150, 100, 160, 88, p);
+        });
+        var o = new VectorOptions { MinSpurLength = 20 }; // make sure the branch is pruned
+        var paths = Vectorizer.Vectorize(r, o);
+        var line = Assert.Single(paths);
+
+        var sug = new LineSuggester(r, o).SuggestAt(paths, new Vec2(158, 90), 12);
+        Assert.NotNull(sug);
+        Assert.False(sug!.Closed);
+        // One end reaches the existing line (y = 100.5), the other the branch tip.
+        var ends = new[] { sug.Start, sug.End };
+        Assert.Contains(ends, e => line.Nearest(e).Distance < 0.6);
+        Assert.Contains(ends, e => Vec2.Distance(e, new Vec2(160.5, 88.5)) < 4);
+    }
+
+    [Fact]
+    public void LineRunningCloseToAnotherIsStillSuggested()
+    {
+        // Two parallel strokes 9 px apart (centre to centre); only one has a path.
+        var r = Raster((c, p) =>
+        {
+            c.DrawLine(30, 100, 270, 100, p);
+            c.DrawLine(60, 109, 240, 109, p);
+        });
+        var o = new VectorOptions();
+        var paths = Vectorizer.Vectorize(r, o);
+        Assert.Equal(2, paths.Count);
+        paths.RemoveAll(p => p.Start.Y > 105);
+        var sug = new LineSuggester(r, o).SuggestAt(paths, new Vec2(150, 110), 12);
+        Assert.NotNull(sug);
+        Assert.True(sug!.Length > 150);
+    }
+
+    [Fact]
+    public void NoSuggestionAlongACoveredLineOrInEmptySpace()
+    {
+        var r = Raster((c, p) => c.DrawLine(30, 100, 270, 100, p));
+        var o = new VectorOptions();
+        var paths = Vectorizer.Vectorize(r, o);
+        var s = new LineSuggester(r, o);
+        Assert.Null(s.SuggestAt(paths, new Vec2(150, 101), 12));
+        Assert.Null(s.SuggestAt(paths, new Vec2(150, 40), 12));
+    }
+
+    [Fact]
+    public void DeletedLineIsSuggestedAgainAndDisappearsOnceAdded()
+    {
+        var r = Raster((c, p) =>
+        {
+            c.DrawLine(30, 60, 270, 60, p);
+            c.DrawLine(30, 140, 270, 140, p);
+        });
+        var o = new VectorOptions();
+        var paths = Vectorizer.Vectorize(r, o);
+        Assert.Equal(2, paths.Count);
+        paths.RemoveAll(p => p.Start.Y > 100); // the user deleted the lower line
+
+        var s = new LineSuggester(r, o);
+        var sug = s.SuggestAt(paths, new Vec2(150, 142), 12);
+        Assert.NotNull(sug);
+        Assert.True(sug!.Length > 220);
+
+        paths.Add(sug);
+        s.Invalidate();
+        Assert.Null(s.SuggestAt(paths, new Vec2(150, 142), 12));
+    }
+}

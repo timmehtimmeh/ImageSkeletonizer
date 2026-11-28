@@ -190,7 +190,7 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
         nameof(JoinAtJunctions), nameof(JoinMaxTurnDegrees), nameof(Smooth), nameof(SmoothPasses),
         nameof(SimplifyTolerance), nameof(FitTolerance), nameof(CornerAngle), nameof(OptimizeOrder), nameof(MinStrokeLength),
         nameof(DotsAsCircles), nameof(DotMaxElongation), nameof(DotSizePercent), nameof(DotsFollowOutline),
-        nameof(SnapEnds), nameof(SnapEndsDistance),
+        nameof(SnapEnds), nameof(SnapEndsDistance), nameof(TraceOutlines),
     };
 
     public ReactiveCommand<Unit, Unit> ResetDefaultsCommand { get; }
@@ -251,7 +251,15 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
     public LineSuggester? Suggester { get => _suggester; private set => this.RaiseAndSetIfChanged(ref _suggester, value); }
 
     private bool _showSuggestions = true;
-    public bool ShowSuggestions { get => _showSuggestions; set => this.RaiseAndSetIfChanged(ref _showSuggestions, value); }
+    public bool ShowSuggestions
+    {
+        get => _showSuggestions;
+        set
+        {
+            this.RaiseAndSetIfChanged(ref _showSuggestions, value);
+            this.RaisePropertyChanged(nameof(SuggestionsActive));
+        }
+    }
 
     private int _manualEdits;
     public int ManualEdits { get => _manualEdits; private set => this.RaiseAndSetIfChanged(ref _manualEdits, value); }
@@ -306,6 +314,26 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
 
     private double _spurWidthFactor = 2.0;
     public double SpurWidthFactor { get => _spurWidthFactor; set => this.RaiseAndSetIfChanged(ref _spurWidthFactor, value); }
+
+    private bool _traceOutlines;
+    /// <summary>Cut around the edges of the ink instead of along the middle of each line.</summary>
+    public bool TraceOutlines
+    {
+        get => _traceOutlines;
+        set
+        {
+            if (_traceOutlines == value) return;
+            this.RaiseAndSetIfChanged(ref _traceOutlines, value);
+            this.RaisePropertyChanged(nameof(TraceCentreLines));
+            this.RaisePropertyChanged(nameof(SuggestionsActive));
+        }
+    }
+
+    /// <summary>Suggested lines are centre lines, so they're only offered when tracing centre lines.</summary>
+    public bool SuggestionsActive => ShowSuggestions && !TraceOutlines;
+
+    /// <summary>The opposite of <see cref="TraceOutlines"/> (for the radio buttons and for greying out).</summary>
+    public bool TraceCentreLines { get => !TraceOutlines; set => TraceOutlines = !value; }
 
     private bool _snapEnds = true;
     /// <summary>Move loose ends onto nearby lines automatically after every trace.</summary>
@@ -776,6 +804,7 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
         FitTolerance = v.FitTolerance; CornerAngle = v.CornerAngle; SimplifyTolerance = v.SimplifyTolerance;
         DotsAsCircles = v.DotsAsCircles; DotMaxElongation = v.DotMaxElongation; DotSizePercent = v.DotSizePercent;
         DotsFollowOutline = v.DotsFollowOutline;
+        TraceOutlines = v.TraceOutlines;
         SnapEnds = v.SnapEndsDistance > 0;
         if (v.SnapEndsDistance > 0) SnapEndsDistance = v.SnapEndsDistance;
     }
@@ -818,6 +847,7 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
         DotsAsCircles = DotsAsCircles, DotMaxElongation = DotMaxElongation, DotSizePercent = DotSizePercent,
         DotsFollowOutline = DotsFollowOutline,
         SnapEndsDistance = SnapEnds ? SnapEndsDistance : 0,
+        TraceOutlines = TraceOutlines,
     };
 
     // ---------- Processing ----------

@@ -3,6 +3,12 @@
 Each `## <version>` section becomes the notes of that version's GitHub release
 (`installers/publish-release.sh`), and the app shows them when it offers an update.
 
+## 1.16.0
+- **Outline mode**: under Line tracing, choose **Outline – cut around the edges of the ink** instead of centre lines.
+  Every inked shape becomes a closed cut around its outside edge, and every hole in it another closed cut, traced
+  between pixels from the grey levels and smoothed like centre lines. Good for stickers, stencils and cut-out shapes.
+  Settings that only apply to centre lines are greyed out meanwhile. Command line: `--outline`.
+
 ## 1.15.2
 - **Join all at ends** works on the whole drawing when nothing is selected: wherever line ends meet, lines are paired
   into single cuts, smoothest continuation first. With a line selected it still joins just that line (or just its

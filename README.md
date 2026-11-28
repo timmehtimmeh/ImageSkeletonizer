@@ -134,6 +134,7 @@ dotnet test
 
 | Setting | What it does |
 |---|---|
+| Centre line / Outline | **Centre line** (default): each drawn line becomes one cut down its middle. **Outline**: cuts around the edges of the ink instead – each inked shape becomes a closed cut, and each hole in it another (for stickers, stencils, cut-out shapes). In outline mode the centre-line settings (branches, forks, crossings, snapping, dots) don't apply. CLI: `--outline`. |
 | Automatic threshold | Picks the ink/paper split with Otsu's method. Turn off to set it manually for faint pencil. |
 | Pre-blur | Softens ragged edges before thresholding. Keep at 0 for fine pen lines. |
 | Fill holes under | Pinholes inside a stroke smaller than this (px², default 12) are filled so they don't become loops. Lower it if the insides of small letters (*e*, *o*, *P*) get filled in. |

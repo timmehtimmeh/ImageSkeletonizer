@@ -15,6 +15,12 @@ public sealed record VectorOptions
     public double MergeJunctionFactor { get; init; } = 2.0;
 
     /// <summary>At junctions, continue through the straightest pair of branches so crossings stay one stroke.</summary>
+    /// <summary>
+    /// Cut around the edges of the ink instead of along the middle of each line: every inked shape (and every hole in
+    /// it) becomes a closed outline. The centre-line settings (branches, forks, crossings, snapping, dots) don't apply.
+    /// </summary>
+    public bool TraceOutlines { get; init; }
+
     public bool JoinAtJunctions { get; init; } = true;
 
     /// <summary>
@@ -67,6 +73,7 @@ public static class Vectorizer
 {
     public static List<BezierPath> Vectorize(RasterResult r, VectorOptions o, CancellationToken ct = default)
     {
+        if (o.TraceOutlines) return Outliner.Trace(r, o, ct);
         if (!o.DotsAsCircles) return Vectorize(r.Skeleton, r.Width, r.Height, o, r.Distance, ct);
 
         // Take dots out of the skeleton, trace the lines, then add the dots back as circles.

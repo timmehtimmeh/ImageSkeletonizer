@@ -83,52 +83,67 @@
           </Grid>
 
           <TextBlock Classes="section" Text="2 · Line tracing" />
-          <Grid ColumnDefinitions="*,Auto" Margin="0,4" Background="Transparent" ToolTip.Tip="Remove side branches shorter than this that end in a loose end. Thinning leaves these little forks at line ends and corners">
-            <TextBlock Text="Prune branches under (px)" VerticalAlignment="Center" />
-            <NumericUpDown Grid.Column="1" Value="{Binding MinSpurLength}" Minimum="0" Maximum="500" Increment="1" FormatString="0.#" />
-          </Grid>
-          <Grid ColumnDefinitions="*,Auto" Margin="0,4" Background="Transparent" ToolTip.Tip="Also remove side branches shorter than this number × half the line's width where the branch starts, so the bigger forks on thick marker lines are cleaned up too. It scales with the line, so it works for thin and thick lines alike">
-            <TextBlock Text="…or shorter than × half line width" VerticalAlignment="Center" TextWrapping="Wrap" />
-            <NumericUpDown Grid.Column="1" Value="{Binding SpurWidthFactor}" Minimum="0" Maximum="10" Increment="0.1" FormatString="0.0" />
-          </Grid>
-          <TextBlock Classes="hint" Text="{Binding SpurWidthHint}" />
-          <Grid ColumnDefinitions="*,Auto" Margin="0,4" Background="Transparent" ToolTip.Tip="Where two thick lines cross, thinning makes two forks a short way apart instead of one crossing point. Forks closer together than this number × half the line's width are merged into one crossing, so each line carries straight on through it. 0 = never merge">
-            <TextBlock Text="Merge forks closer than × half line width" VerticalAlignment="Center" TextWrapping="Wrap" />
-            <NumericUpDown Grid.Column="1" Value="{Binding MergeJunctionFactor}" Minimum="0" Maximum="10" Increment="0.25" FormatString="0.00" />
-          </Grid>
-          <TextBlock Classes="hint" Text="{Binding MergeJunctionHint}" />
-          <CheckBox Content="Continue paths straight through crossings" ToolTip.Tip="At a junction, carry on along the branch that continues most straight, so crossing lines stay long continuous cuts instead of being cut into pieces" IsChecked="{Binding JoinAtJunctions}" />
-          <Grid ColumnDefinitions="*,Auto" Margin="0,4" Background="Transparent" ToolTip.Tip="Branches are only joined through a junction if the direction changes by less than this angle">
-            <TextBlock Text="Max bend to continue (°)" VerticalAlignment="Center" />
-            <NumericUpDown Grid.Column="1" Value="{Binding JoinMaxTurnDegrees}" Minimum="0" Maximum="180" Increment="5" FormatString="0"
-                           IsEnabled="{Binding JoinAtJunctions}" />
-          </Grid>
-          <CheckBox Content="Snap loose ends onto nearby lines" IsChecked="{Binding SnapEnds}" Margin="0,4,0,0"
-                    ToolTip.Tip="After tracing, a line end that stops just short of (or just past) another line is moved onto the closest line, so the cuts meet exactly. If two ends meet, the two lines become one cut. Applied to every new trace and whenever you change a setting; the Snap ends button applies it to your edited lines" />
-          <Grid ColumnDefinitions="*,Auto" Margin="0,4" Background="Transparent"
-                ToolTip.Tip="How close (in image pixels) a loose end must be to another line to be moved onto it. If it is that close to several lines, it goes to the closest. Also used by the Snap ends button">
-            <TextBlock Text="Snap ends within (px)" VerticalAlignment="Center" />
-            <NumericUpDown Grid.Column="1" Value="{Binding SnapEndsDistance}" Minimum="0.5" Maximum="100" Increment="0.5" FormatString="0.#" />
-          </Grid>
+          <StackPanel Spacing="2" Margin="0,2,0,6">
+            <RadioButton GroupName="TraceMode" IsChecked="{Binding TraceCentreLines}"
+                         ToolTip.Tip="Each drawn line, letter or stroke becomes a single cut down its middle (the usual choice for a cutter or plotter)">
+              <TextBlock Text="Centre line – one cut along the middle of each line" TextWrapping="Wrap" />
+            </RadioButton>
+            <RadioButton GroupName="TraceMode" IsChecked="{Binding TraceOutlines}"
+                         ToolTip.Tip="Every inked shape becomes a closed cut around its outside edge, and every hole in it (the inside of an o, the space inside a loop) another closed cut. Good for cutting the drawing out as shapes, e.g. stickers or stencils. The centre-line settings below don't apply">
+              <TextBlock Text="Outline – cut around the edges of the ink" TextWrapping="Wrap" />
+            </RadioButton>
+            <TextBlock Classes="hint" Text="Outline mode cuts around the shapes instead of along them; the settings for branches, forks, snapping and dots are greyed out because they only apply to centre lines." IsVisible="{Binding TraceOutlines}" />
+          </StackPanel>
+          <StackPanel IsEnabled="{Binding TraceCentreLines}">
+            <Grid ColumnDefinitions="*,Auto" Margin="0,4" Background="Transparent" ToolTip.Tip="Remove side branches shorter than this that end in a loose end. Thinning leaves these little forks at line ends and corners">
+              <TextBlock Text="Prune branches under (px)" VerticalAlignment="Center" />
+              <NumericUpDown Grid.Column="1" Value="{Binding MinSpurLength}" Minimum="0" Maximum="500" Increment="1" FormatString="0.#" />
+            </Grid>
+            <Grid ColumnDefinitions="*,Auto" Margin="0,4" Background="Transparent" ToolTip.Tip="Also remove side branches shorter than this number × half the line's width where the branch starts, so the bigger forks on thick marker lines are cleaned up too. It scales with the line, so it works for thin and thick lines alike">
+              <TextBlock Text="…or shorter than × half line width" VerticalAlignment="Center" TextWrapping="Wrap" />
+              <NumericUpDown Grid.Column="1" Value="{Binding SpurWidthFactor}" Minimum="0" Maximum="10" Increment="0.1" FormatString="0.0" />
+            </Grid>
+            <TextBlock Classes="hint" Text="{Binding SpurWidthHint}" />
+            <Grid ColumnDefinitions="*,Auto" Margin="0,4" Background="Transparent" ToolTip.Tip="Where two thick lines cross, thinning makes two forks a short way apart instead of one crossing point. Forks closer together than this number × half the line's width are merged into one crossing, so each line carries straight on through it. 0 = never merge">
+              <TextBlock Text="Merge forks closer than × half line width" VerticalAlignment="Center" TextWrapping="Wrap" />
+              <NumericUpDown Grid.Column="1" Value="{Binding MergeJunctionFactor}" Minimum="0" Maximum="10" Increment="0.25" FormatString="0.00" />
+            </Grid>
+            <TextBlock Classes="hint" Text="{Binding MergeJunctionHint}" />
+            <CheckBox Content="Continue paths straight through crossings" ToolTip.Tip="At a junction, carry on along the branch that continues most straight, so crossing lines stay long continuous cuts instead of being cut into pieces" IsChecked="{Binding JoinAtJunctions}" />
+            <Grid ColumnDefinitions="*,Auto" Margin="0,4" Background="Transparent" ToolTip.Tip="Branches are only joined through a junction if the direction changes by less than this angle">
+              <TextBlock Text="Max bend to continue (°)" VerticalAlignment="Center" />
+              <NumericUpDown Grid.Column="1" Value="{Binding JoinMaxTurnDegrees}" Minimum="0" Maximum="180" Increment="5" FormatString="0"
+                             IsEnabled="{Binding JoinAtJunctions}" />
+            </Grid>
+            <CheckBox Content="Snap loose ends onto nearby lines" IsChecked="{Binding SnapEnds}" Margin="0,4,0,0"
+                      ToolTip.Tip="After tracing, a line end that stops just short of (or just past) another line is moved onto the closest line, so the cuts meet exactly. If two ends meet, the two lines become one cut. Applied to every new trace and whenever you change a setting; the Snap ends button applies it to your edited lines" />
+            <Grid ColumnDefinitions="*,Auto" Margin="0,4" Background="Transparent"
+                  ToolTip.Tip="How close (in image pixels) a loose end must be to another line to be moved onto it. If it is that close to several lines, it goes to the closest. Also used by the Snap ends button">
+              <TextBlock Text="Snap ends within (px)" VerticalAlignment="Center" />
+              <NumericUpDown Grid.Column="1" Value="{Binding SnapEndsDistance}" Minimum="0.5" Maximum="100" Increment="0.5" FormatString="0.#" />
+            </Grid>
+          </StackPanel>
           <Grid ColumnDefinitions="*,Auto" Margin="0,4" Background="Transparent" ToolTip.Tip="Cut lines shorter than this are left out">
             <TextBlock Text="Drop paths under (px)" VerticalAlignment="Center" />
             <NumericUpDown Grid.Column="1" Value="{Binding MinStrokeLength}" Minimum="0" Maximum="1000" Increment="1" FormatString="0.#" />
           </Grid>
           <CheckBox Content="Optimize cut order (less travel)" ToolTip.Tip="Reorder and reverse the cuts so the cutter travels less between them" IsChecked="{Binding OptimizeOrder}" />
 
-          <CheckBox Content="Cut dots (eyes, nostrils) around their edge" ToolTip.Tip="Filled dots (eyes, nostrils, full stops) have no centre line and would disappear; cut them around their edge instead" IsChecked="{Binding DotsAsCircles}" Margin="0,8,0,0" />
-          <CheckBox Content="Follow each dot's shape (off = perfect circle)" ToolTip.Tip="On: the cut follows the dot's real outline. Off: a perfect circle of the same size" IsChecked="{Binding DotsFollowOutline}" IsEnabled="{Binding DotsAsCircles}" Margin="20,0,0,0" />
-          <Grid ColumnDefinitions="*,Auto" Margin="0,4" Background="Transparent" ToolTip.Tip="A blob counts as a dot if its centre line is no longer than this many times its thickness. Raise it to catch longer ovals; lower it if short dashes turn into dots">
-            <TextBlock Text="Dot if no longer than × width" VerticalAlignment="Center" />
-            <NumericUpDown Grid.Column="1" Value="{Binding DotMaxElongation}" Minimum="0" Maximum="10" Increment="0.25" FormatString="0.00"
-                           IsEnabled="{Binding DotsAsCircles}" />
-          </Grid>
-          <Grid ColumnDefinitions="*,Auto" Margin="0,4" Background="Transparent" ToolTip.Tip="Size of the cut around each dot, relative to the drawn dot (100 % = the dot's own size)">
-            <TextBlock Text="Dot cut size (% of dot)" VerticalAlignment="Center" />
-            <NumericUpDown Grid.Column="1" Value="{Binding DotSizePercent}" Minimum="10" Maximum="500" Increment="10" FormatString="0"
-                           IsEnabled="{Binding DotsAsCircles}" />
-          </Grid>
-          <TextBlock Classes="hint" Text="A filled dot has no line inside it, so it would shrink to a point and vanish. Blobs that are about as long as they are wide are cut around their edge instead, following the dot's own shape. Raise the × width value to also catch longer ovals; lower it if short dashes turn into circles." />
+          <StackPanel IsEnabled="{Binding TraceCentreLines}">
+            <CheckBox Content="Cut dots (eyes, nostrils) around their edge" ToolTip.Tip="Filled dots (eyes, nostrils, full stops) have no centre line and would disappear; cut them around their edge instead" IsChecked="{Binding DotsAsCircles}" Margin="0,8,0,0" />
+            <CheckBox Content="Follow each dot's shape (off = perfect circle)" ToolTip.Tip="On: the cut follows the dot's real outline. Off: a perfect circle of the same size" IsChecked="{Binding DotsFollowOutline}" IsEnabled="{Binding DotsAsCircles}" Margin="20,0,0,0" />
+            <Grid ColumnDefinitions="*,Auto" Margin="0,4" Background="Transparent" ToolTip.Tip="A blob counts as a dot if its centre line is no longer than this many times its thickness. Raise it to catch longer ovals; lower it if short dashes turn into dots">
+              <TextBlock Text="Dot if no longer than × width" VerticalAlignment="Center" />
+              <NumericUpDown Grid.Column="1" Value="{Binding DotMaxElongation}" Minimum="0" Maximum="10" Increment="0.25" FormatString="0.00"
+                             IsEnabled="{Binding DotsAsCircles}" />
+            </Grid>
+            <Grid ColumnDefinitions="*,Auto" Margin="0,4" Background="Transparent" ToolTip.Tip="Size of the cut around each dot, relative to the drawn dot (100 % = the dot's own size)">
+              <TextBlock Text="Dot cut size (% of dot)" VerticalAlignment="Center" />
+              <NumericUpDown Grid.Column="1" Value="{Binding DotSizePercent}" Minimum="10" Maximum="500" Increment="10" FormatString="0"
+                             IsEnabled="{Binding DotsAsCircles}" />
+            </Grid>
+            <TextBlock Classes="hint" Text="A filled dot has no line inside it, so it would shrink to a point and vanish. Blobs that are about as long as they are wide are cut around their edge instead, following the dot's own shape. Raise the × width value to also catch longer ovals; lower it if short dashes turn into circles." />
+          </StackPanel>
 
           <TextBlock Classes="section" Text="3 · Smoothing &amp; curves" />
           <CheckBox Content="Smooth lines (fit curves)" ToolTip.Tip="Smooth out pixel stair-steps and fit each line with smooth curves (few nodes, clean cuts). Off: straight segments along the raw centre line" IsChecked="{Binding Smooth}" />
@@ -185,7 +200,7 @@
           <Rectangle Width="1" Margin="6,2" Fill="{DynamicResource SystemControlForegroundBaseLowBrush}" />
           <ToggleButton Name="DrawToggle" Content="✎ Draw lines" IsEnabled="{Binding HasImage}" ToolTip.ShowOnDisabled="True"
                         ToolTip.Tip="Draw new lines: drag for freehand, or click point to point (D)" />
-          <CheckBox Content="Suggest missing lines" IsChecked="{Binding ShowSuggestions}" VerticalAlignment="Center"
+          <CheckBox Content="Suggest missing lines" IsChecked="{Binding ShowSuggestions}" IsEnabled="{Binding TraceCentreLines}" VerticalAlignment="Center"
                     ToolTip.Tip="When the cursor is near part of the drawing that has no cut line, show a suggested line that follows it; click to add it" />
           <Rectangle Width="1" Margin="6,2" Fill="{DynamicResource SystemControlForegroundBaseLowBrush}" />
           <Button Name="SmoothNodeButton" Content="Smooth" Click="OnSmoothNodeClick" IsEnabled="False" ToolTip.ShowOnDisabled="True"
@@ -216,7 +231,7 @@
                        Skeleton="{Binding SkeletonBitmap}"
                        Paths="{Binding Paths}"
                        Suggester="{Binding Suggester}"
-                       ShowSuggestions="{Binding ShowSuggestions}"
+                       ShowSuggestions="{Binding SuggestionsActive}"
                        ImageWidth="{Binding ImageWidth}"
                        ImageHeight="{Binding ImageHeight}"
                        ShowOriginal="{Binding ShowOriginal}"

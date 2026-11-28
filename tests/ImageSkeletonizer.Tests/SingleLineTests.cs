@@ -26,6 +26,39 @@ public class SingleLineTests
         return Vectorizer.Vectorize(raster, vo ?? new VectorOptions());
     }
 
+    [Fact]
+    public void OutlineModeCutsAroundTheInkAndItsHoles()
+    {
+        // A ring (circle drawn with a 12 px pen, radius 60) and a separate straight stroke.
+        var paths = Run((c, p) =>
+        {
+            p.StrokeWidth = 12;
+            c.DrawCircle(200, 200, 60, p);
+            c.DrawLine(50, 350, 350, 350, p);
+        }, vo: new VectorOptions { TraceOutlines = true });
+
+        Assert.All(paths, x => Assert.True(x.Closed));
+        Assert.Equal(3, paths.Count); // ring outside, ring inside, around the stroke
+
+        double Radius(BezierPath x) => x.Flatten().Average(q => Vec2.Distance(q, new Vec2(200, 200)));
+        var ring = paths.Where(x => x.Flatten().All(q => q.Y < 300)).OrderBy(Radius).ToList();
+        Assert.Equal(2, ring.Count);
+        Assert.InRange(Radius(ring[0]), 52, 56); // inner edge: 60 - 6
+        Assert.InRange(Radius(ring[1]), 64, 68); // outer edge: 60 + 6
+        // The stroke's outline goes round it: ~ 2 × 300 long sides + round caps.
+        var stroke = paths.Single(x => x.Flatten().All(q => q.Y > 300));
+        Assert.InRange(stroke.Length, 620, 660);
+    }
+
+    [Fact]
+    public void OutlineModeIsStoredWithTheSettings()
+    {
+        var settings = new ExportSettings { Vector = new VectorOptions { TraceOutlines = true } };
+        var svg = SvgWriter.Write(new List<BezierPath>(), 10, 10, settings);
+        var read = SvgMetadata.Read(svg);
+        Assert.True(read!.Vector.TraceOutlines);
+    }
+
     [Theory]
     [InlineData(2)]
     [InlineData(8)]

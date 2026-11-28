@@ -34,6 +34,7 @@ public static class HelpContent
                 new("2. Check the lines", "The coloured lines are the cuts. Each colour is one separate cut; a green ring marks where a cut starts and a red dot where it ends. The status bar shows how many cuts and nodes there are."),
                 new("3. Adjust", "Change the settings on the left (the preview updates by itself), then fix individual lines with the editing tools: move, add or delete nodes, draw lines, join lines, or add suggested lines."),
                 new("4. Export or save", "Export SVG… writes the cut for your cutter, sized in millimetres. Save project keeps the image, settings and your edits so you can carry on later."),
+                new("The settings panel", "At the top, choose what to cut: centre lines or outlines. The settings below are grouped into four sections that start folded away; click a section's title to open or close it. Ask before re-tracing and Reset to defaults are always shown at the bottom."),
             }),
 
         new("Files", null, new List<Entry>

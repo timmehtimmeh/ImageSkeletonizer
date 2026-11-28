@@ -9,6 +9,14 @@
       <Setter Property="Margin" Value="0,14,0,4" />
       <Setter Property="Opacity" Value="0.85" />
     </Style>
+    <!-- Collapsible settings sections -->
+    <Style Selector="Expander.settings">
+      <Setter Property="Margin" Value="0,6,0,0" />
+      <Setter Property="Padding" Value="12,4,12,10" />
+    </Style>
+    <Style Selector="Expander.settings TextBlock.section">
+      <Setter Property="Margin" Value="0" />
+    </Style>
     <Style Selector="TextBlock.hint">
       <Setter Property="FontSize" Value="11" />
       <Setter Property="Opacity" Value="0.65" />

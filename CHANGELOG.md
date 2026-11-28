@@ -3,6 +3,12 @@
 Each `## <version>` section becomes the notes of that version's GitHub release
 (`installers/publish-release.sh`), and the app shows them when it offers an update.
 
+## 1.16.1
+- New tracing setting **Join lines that touch into single cuts** (on): as the last step of tracing, lines whose ends
+  touch are joined into one cut, smoothest continuation first – the same as **Join all at ends**, automatically, on
+  every trace. Unlike Max bend it joins everything that touches, so there are far fewer separate cuts (the sample
+  drawing with Max bend 0: 1,152 → 582). Command line: `--no-join-ends` turns it off.
+
 ## 1.16.0
 - **Outline mode**: under Line tracing, choose **Outline – cut around the edges of the ink** instead of centre lines.
   Every inked shape becomes a closed cut around its outside edge, and every hole in it another closed cut, traced

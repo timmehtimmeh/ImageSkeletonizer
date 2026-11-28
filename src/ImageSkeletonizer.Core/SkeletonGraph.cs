@@ -4,7 +4,7 @@ namespace ImageSkeletonizer.Core;
 /// Turns a one-pixel-wide skeleton into a graph: nodes are line ends and
 /// junctions, edges are the pixel runs between them. Each skeleton pixel is
 /// visited exactly once, so a line becomes one edge, never two parallel
-/// contours (which is what cv2.findContours produces on a thin line).
+/// contours (which is what tracing the boundary of a thin line would give).
 /// </summary>
 public sealed class SkeletonGraph
 {

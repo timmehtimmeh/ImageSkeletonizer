@@ -4,7 +4,7 @@
 #   ImageSkeletonizer-<ver>-macOS-AppleSilicon.zip  ImageSkeletonizer.app for M-series Macs
 #   ImageSkeletonizer-<ver>-macOS-Intel.zip         ImageSkeletonizer.app for Intel Macs
 #
-# Needs: the .NET 10 SDK (it signs the macOS program on any OS; the app itself still targets .NET 8),
+# Needs: the .NET 10 SDK (it also signs the macOS program, on any OS),
 #        NSIS (makensis) for the Windows installer, and zip.
 # Works on Linux, macOS, WSL and Git Bash. Run on a Mac, pass --dmg to also make .dmg files (see macos/make-dmg.sh).
 #

@@ -53,8 +53,8 @@ Download the file for your system, or build it yourself (below):
 | System | File | |
 |---|---|---|
 | Windows 10/11, 64-bit | `ImageSkeletonizer-<version>-Windows-Setup.exe` | Installs for your user only (no administrator rights) into `%LOCALAPPDATA%\Programs\ImageSkeletonizer`, with a Start menu shortcut, an optional desktop shortcut, `.isk` thumbnails and double-click, and an entry in **Settings → Apps** to uninstall. Installing a newer version over it upgrades in place. |
-| Mac with Apple silicon (M1 and later) | `ImageSkeletonizer-<version>-macOS-AppleSilicon.zip` | Unzip and drag **ImageSkeletonizer.app** into **Applications**. |
-| Intel Mac | `ImageSkeletonizer-<version>-macOS-Intel.zip` | Same. |
+| Mac with Apple silicon (M1 and later), macOS 12 or later (14+ recommended) | `ImageSkeletonizer-<version>-macOS-AppleSilicon.zip` | Unzip and drag **ImageSkeletonizer.app** into **Applications**. |
+| Intel Mac, macOS 12 or later (14+ recommended) | `ImageSkeletonizer-<version>-macOS-Intel.zip` | Same. |
 
 The downloads aren't signed with a paid Microsoft or Apple certificate, so the first launch needs one extra step:
 
@@ -73,7 +73,7 @@ installers/build-installers.sh            # both; or --windows / --macos
 installers/build-installers.sh --dmg      # on a Mac: also make drag-to-Applications .dmg files
 ```
 
-This needs the **.NET 10 SDK** (it can sign the macOS program from any OS; the app itself still targets .NET 8),
+This needs the **.NET 10 SDK** (which also signs the macOS program, from any OS),
 [NSIS](https://nsis.sourceforge.io) (`makensis`, e.g. `apt install nsis` or `winget install NSIS.NSIS`) for the
 Windows installer, and `zip`. It runs on Linux, macOS, WSL or Git Bash and writes to `dist/`. On a Mac it also
 seals the app bundle with an ad-hoc signature (`codesign`), which Linux can't do; `installers/macos/make-dmg.sh`
@@ -81,7 +81,7 @@ turns an existing `ImageSkeletonizer.app` into a `.dmg`.
 
 ## Building and running
 
-Requires the [.NET 8 SDK](https://dotnet.microsoft.com/download). The UI uses **Avalonia 11.3.x** (MIT licensed)
+Requires the [.NET 10 SDK](https://dotnet.microsoft.com/download) (pinned in `global.json`; .NET 10 is the current long-term-support release). The UI uses **Avalonia 11.3.x** (MIT licensed)
 with ReactiveUI.
 
 ```bash

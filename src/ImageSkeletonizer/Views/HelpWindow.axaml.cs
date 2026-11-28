@@ -2,6 +2,8 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
+using System.Text.RegularExpressions;
+using Avalonia.Controls.Documents;
 using Avalonia.Media;
 
 namespace ImageSkeletonizer.Views;
@@ -83,25 +85,83 @@ public partial class HelpWindow : Window
         }
         target.Children.Add(header);
         if (showIntro && section.Intro != null)
-            target.Children.Add(new TextBlock { Text = section.Intro, TextWrapping = TextWrapping.Wrap, Opacity = 0.8, Margin = new Thickness(0, 0, 0, 8) });
+            target.Children.Add(WithKeys(new TextBlock { TextWrapping = TextWrapping.Wrap, Opacity = 0.8, Margin = new Thickness(0, 0, 0, 8) }, section.Intro));
 
         foreach (var entry in entries)
         {
             var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("210,*"), Margin = new Thickness(0, 4) };
-            grid.Children.Add(new TextBlock
+            grid.Children.Add(WithKeys(new TextBlock
             {
-                Text = entry.Term,
                 FontWeight = FontWeight.SemiBold,
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 0, 14, 0),
                 VerticalAlignment = VerticalAlignment.Top,
-            });
-            var text = new TextBlock { Text = entry.Text, TextWrapping = TextWrapping.Wrap };
+            }, entry.Term));
+            var text = WithKeys(new TextBlock { TextWrapping = TextWrapping.Wrap }, entry.Text);
             Grid.SetColumn(text, 1);
             grid.Children.Add(text);
             target.Children.Add(grid);
         }
     }
+
+    // ------------------------------------------------------------------ keycaps
+
+    private const string KeyName = @"(?:Ctrl|Shift|Alt|Option|Cmd|Esc|Enter|Backspace|Tab|F\d{1,2}|Delete(?! (?:node|path|the|a)\b))";
+
+    /// <summary>
+    /// Keys in help text: modifier and named keys (optionally chained with + to more keys or a single letter, e.g.
+    /// Ctrl+Shift+S), and single-letter keys marked as [[D]] in <see cref="HelpContent"/>. "Ctrl+click" caps only Ctrl.
+    /// </summary>
+    private static readonly Regex KeyPattern = new(
+        $@"\[\[(?<letter>[^\]]+)\]\]|(?<![\w+])(?<combo>{KeyName}(?:\+(?:{KeyName}|[A-Z0-9](?![\w])))*)(?![\w])",
+        RegexOptions.Compiled);
+
+    private static string PlainText(string text) => text.Replace("[[", "").Replace("]]", "");
+
+    /// <summary>Fills <paramref name="tb"/> with <paramref name="text"/>, drawing each key as a grey keycap.</summary>
+    private static TextBlock WithKeys(TextBlock tb, string text)
+    {
+        var inlines = new InlineCollection();
+        int pos = 0;
+        foreach (Match m in KeyPattern.Matches(text))
+        {
+            if (m.Index > pos) inlines.Add(new Run(text[pos..m.Index]));
+            var keys = m.Groups["letter"].Success ? new[] { m.Groups["letter"].Value } : m.Groups["combo"].Value.Split('+');
+            for (int i = 0; i < keys.Length; i++)
+            {
+                if (i > 0) inlines.Add(new Run("+"));
+                inlines.Add(new InlineUIContainer(KeyCap(keys[i])) { BaselineAlignment = BaselineAlignment.Center });
+            }
+            pos = m.Index + m.Length;
+        }
+        if (pos < text.Length) inlines.Add(new Run(text[pos..]));
+        tb.Inlines = inlines;
+        tb.LineHeight = 22; // same for every line, so keycaps don't make rows taller than their neighbours
+        return tb;
+    }
+
+    private static readonly IBrush KeyBackground = new SolidColorBrush(Color.FromRgb(0xEC, 0xEC, 0xEE));
+    private static readonly IBrush KeyBorder = new SolidColorBrush(Color.FromRgb(0xC8, 0xC8, 0xCC));
+
+    private static Control KeyCap(string key) => new Border
+    {
+        Background = KeyBackground,
+        BorderBrush = KeyBorder,
+        BorderThickness = new Thickness(1, 1, 1, 2), // slightly heavier bottom edge, like a key
+        CornerRadius = new CornerRadius(4),
+        RenderTransform = new TranslateTransform(0, 2), // sit on the text's baseline without changing line height
+        Padding = new Thickness(5, 0, 5, 0),
+        Margin = new Thickness(1, 0),
+        Child = new TextBlock
+        {
+            Text = key,
+            FontSize = 12,
+            LineHeight = 15,
+            FontWeight = FontWeight.SemiBold,
+            Foreground = Brushes.Black,
+            VerticalAlignment = VerticalAlignment.Center,
+        },
+    };
 
     private void Filter(string? query)
     {
@@ -118,7 +178,7 @@ public partial class HelpWindow : Window
         {
             var section = sections[i];
             var matches = section.Entries
-                .Where(e => words.All(w => (section.Title + " " + section.Tab + " " + e.Term + " " + e.Text).ToLowerInvariant().Contains(w)))
+                .Where(e => words.All(w => PlainText(section.Title + " " + section.Tab + " " + e.Term + " " + e.Text).ToLowerInvariant().Contains(w)))
                 .ToList();
             if (matches.Count == 0) continue;
             found += matches.Count;

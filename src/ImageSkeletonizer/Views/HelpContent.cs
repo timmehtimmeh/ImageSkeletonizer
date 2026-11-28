@@ -124,7 +124,7 @@ public static class HelpContent
             new("Add a node", "Double-click on a line. The shape doesn't change."),
             new("Delete a node", "Select it and press Delete or Backspace (or Delete node). The curve is refitted across the gap."),
             new("Delete a line", "Select it and press Shift+Delete (or Delete path)."),
-            new("Smooth / corner", "Press S or C, use the Smooth / Corner buttons, or double-click the node. Making a straight corner smooth pulls out new handles."),
+            new("Smooth / corner", "Press [[S]] or [[C]], use the Smooth / Corner buttons, or double-click the node. Making a straight corner smooth pulls out new handles."),
             new("Extend a line quickly", "Select an end node and Ctrl+click beyond it to add straight segments. With nothing selected, Ctrl+click starts a new line."),
         }),
 
@@ -138,7 +138,7 @@ public static class HelpContent
             new("Why not one cut at a T?", "A cut is one continuous stroke, so a line meeting the middle of another (a T) always needs two cuts. Split & continue makes the main stroke flow through the junction."),
         }),
 
-        new("Drawing new lines", "Turn on ✎ Draw lines (or press D).", new List<Entry>
+        new("Drawing new lines", "Turn on ✎ Draw lines (or press [[D]]).", new List<Entry>
         {
             new("Freehand", "Drag to draw. The stroke is smoothed into curves as soon as you let go; a single stroke is a complete line."),
             new("Point to point", "Click to place points (straight segments). Finish with a double-click, Enter or a right-click. You can mix clicks and drags in one line."),
@@ -146,7 +146,7 @@ public static class HelpContent
             new("Start or end on the middle of a line", "The new line attaches exactly to it (two cuts that meet precisely). Hold Shift when you start or finish there to split that line and continue along it instead."),
             new("Close a shape", "Click your first point again."),
             new("Take back a point", "Backspace, Delete or Ctrl+Z while drawing removes the last point."),
-            new("Stop drawing", "Esc finishes the line being drawn; Esc again (or D) leaves the tool. Right-drag or middle-drag pans while drawing."),
+            new("Stop drawing", "Esc finishes the line being drawn; Esc again (or [[D]]) leaves the tool. Right-drag or middle-drag pans while drawing."),
             new("A label shows what will happen", "Near a line, a ring and label show Continue this line / Join lines / Attach to line / Split & continue / Close shape before you click."),
         }),
 
@@ -177,10 +177,10 @@ public static class HelpContent
             new("Ctrl+Q", "Quit (asks about unsaved changes)."),
             new("Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z", "Undo / redo / redo. While drawing, Ctrl+Z removes the last point."),
             new("F1", "Open this help."),
-            new("D", "Draw tool on/off."),
+            new("[[D]]", "Draw tool on/off."),
             new("Delete, Backspace", "Delete the selected node (while drawing: remove the last point)."),
             new("Shift+Delete", "Delete the selected line."),
-            new("S / C", "Make the selected node smooth / a corner."),
+            new("[[S]] / [[C]]", "Make the selected node smooth / a corner."),
             new("Esc", "Deselect; in the draw tool finish the line, then leave the tool."),
             new("Enter", "Finish the line being drawn."),
             new("Double-click", "On a line: add a node. On a node: smooth ⇄ corner. On empty space: fit to view. In the draw tool: finish the line."),

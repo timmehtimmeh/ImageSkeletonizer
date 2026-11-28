@@ -48,9 +48,9 @@ public partial class MainWindow : Window
     }
 
     private const string HintNone = "Click a path to edit it · hover near a part of the drawing with no line to get a suggested line, click to add it · double-click a path to add a node";
-    private const string HintPath = "Click a node to show its handles · drag nodes to move them · double-click the path to add a node · Shift+Del deletes the path";
+    private const string HintPath = "Click a node to show its handles · drag nodes to move them · double-click the path to add a node · J joins it with the lines that continue it at its ends · Shift+Del deletes the path";
     private const string HintDraw = "Drag to draw freehand · click next to an untraced line to add the suggested line · or click point to point, then double-click / Enter / right-click to finish · start or end on a line's end to continue it · click the first point to close · Backspace removes a point · Esc stops";
-    private const string HintNodeEnd = "Drag this end onto another line's end to join them, onto the middle of a line to attach to it (hold Shift to split that line and continue along it) · Del deletes";
+    private const string HintNodeEnd = "Drag this end onto another line's end to join them, onto the middle of a line to attach to it (hold Shift to split that line and continue along it) · J joins it with the line that continues it here · Del deletes";
     private const string HintNode = "Drag the node or its blue handles · Alt+drag a handle for a sharp corner · double-click toggles smooth/corner · Del deletes · Ctrl+click at an end extends the path";
 
     private void UpdateEditButtons()
@@ -62,6 +62,7 @@ public partial class MainWindow : Window
         CornerNodeButton.IsEnabled = node && kind != NodeKind.Corner;
         DeleteNodeButton.IsEnabled = node;
         DeletePathButton.IsEnabled = path;
+        JoinEndsButton.IsEnabled = path && !Preview.DrawMode && Preview.CanJoinSelectionAtEnds;
         EditHint.Text = Preview.DrawMode ? HintDraw : node ? (Preview.SelectedNodeIsEnd ? HintNodeEnd : HintNode) : path ? HintPath : HintNone;
         // The hint wraps onto its own line, so no tooltip is needed to read it.
         if (Preview.DrawMode)
@@ -75,11 +76,20 @@ public partial class MainWindow : Window
     private void OnDeleteNodeClick(object? sender, RoutedEventArgs e) { Preview.DeleteSelection(wholePath: false); Preview.Focus(); }
     private void OnDeletePathClick(object? sender, RoutedEventArgs e) { Preview.DeleteSelection(wholePath: true); Preview.Focus(); }
 
+    private void OnJoinEndsClick(object? sender, RoutedEventArgs e) => JoinAtEnds();
+
+    private void JoinAtEnds()
+    {
+        if (Vm is not { } vm) return;
+        vm.ReportJoin(Preview.JoinSelectionAtEnds());
+        Preview.Focus();
+    }
+
     private void OnSnapEndsClick(object? sender, RoutedEventArgs e)
     {
         if (Vm is not { } vm) return;
-        var (n, removed) = Preview.SnapEnds(vm.SnapEndsDistance);
-        vm.ReportSnap(n, removed);
+        var (n, removed, combined) = Preview.SnapEnds(vm.SnapEndsDistance);
+        vm.ReportSnap(n, removed, combined);
         // Still hovering: show what (if anything) is left to snap.
         if (SnapEndsButton.IsPointerOver) Preview.ShowSnapPreview(vm.SnapEndsDistance);
     }
@@ -166,6 +176,13 @@ public partial class MainWindow : Window
                 break;
             case Key.S when !ctrl:
                 e.Handled = Preview.SetSelectedKind(NodeKind.Smooth);
+                break;
+            case Key.J when !ctrl:
+                if (Preview.SelectedPath != null && !Preview.DrawMode)
+                {
+                    JoinAtEnds();
+                    e.Handled = true;
+                }
                 break;
             case Key.C when !ctrl:
                 e.Handled = Preview.SetSelectedKind(NodeKind.Corner);

@@ -735,10 +735,9 @@ public class EndSnapTests
     }
 
     [Fact]
-    public void LooseJunctionMovesAsOneAndDuplicateLinkIsDropped()
+    public void ForksAlreadyLinkedThroughANearbyPointAreLeftAloneButMeetingEndsCombine()
     {
-        // Like the crab: a body outline broken between two junctions 2.7 px apart, both linked to the claw's start.
-        var j2 = new Vec2(50, 0); var j3 = new Vec2(51, 2.5); var j1 = new Vec2(60, -5);
+        // Like the crab: two forks 2.7 px apart that are both linked to the claw's start, so the outline is connected.
         var paths = new List<BezierPath>
         {
             Line((0, 0), (50, 0)),          // body, top: ends at j2
@@ -748,17 +747,41 @@ public class EndSnapTests
             Line((51, 2.5), (60, -5)),      // j3 -> j1
         };
         var all = EndSnapper.Apply(paths, 3);
-        Assert.Equal(EndSnapKind.Removed, Assert.Single(all, m => m.Kind == EndSnapKind.Removed).Kind);
-        var moves = all.Where(m => m.Kind != EndSnapKind.Removed).ToList();
-        Assert.Equal(2, moves.Count); // both ends of one junction moved together
-        var meet = moves[0].To;
-        Assert.True(Vec2.Distance(meet, j2) < 1e-6 || Vec2.Distance(meet, j3) < 1e-6);
-        // Body is connected: top and side outline meet at the same point.
-        Assert.True(Vec2.Distance(paths.Single(p => p.Start.X == 0).End, meet) < 1e-6);
-        Assert.Contains(paths, p => Vec2.Distance(p.Start, meet) < 1e-6 && p.End.Y == 40);
-        // The two links from the junction to the claw now coincide; only one is kept.
-        Assert.Equal(4, paths.Count);
+        Assert.DoesNotContain(all, m => m.Kind is EndSnapKind.Attach or EndSnapKind.Join or EndSnapKind.Removed);
+        Assert.Equal(2, all.Count(m => m.Kind == EndSnapKind.Combine)); // at j2 and at j3 only two ends meet
+        Assert.Equal(3, paths.Count);
+        Assert.Contains(paths, p => p.Nodes.Count == 3 && new[] { p.Start, p.End }.Contains(new Vec2(0, 0)));
         Assert.Empty(EndSnapper.Find(paths, 3));
+    }
+
+    [Fact]
+    public void LooseJunctionStillMovesAsOne()
+    {
+        // Three lines meeting 2 px short of an unrelated line: the whole junction moves onto it.
+        var paths = new List<BezierPath>
+        {
+            Line((0, 0), (100, 0)),
+            Line((50, 2), (20, 40)), Line((50, 2), (50, 40)), Line((50, 2), (80, 40)),
+        };
+        var moves = EndSnapper.Apply(paths, 3);
+        Assert.Equal(3, moves.Count(m => m.Kind == EndSnapKind.Attach));
+        Assert.All(paths.Skip(1), p => Assert.True(Vec2.Distance(p.Start, new Vec2(50, 0)) < 1e-6));
+    }
+
+    [Fact]
+    public void JoinAtEndPicksTheSmoothestContinuation()
+    {
+        var a = Line((0, 0), (10, 0));           // the selected line, ending at (10,0) heading east
+        var up = Line((10, 0), (20, -8));        // ~39° turn
+        var back = Line((10, 0), (2, 6));        // sharp turn back
+        var paths = new List<BezierPath> { a, up, back };
+        var joined = EndSnapper.JoinAtEnd(paths, a.Nodes[^1]);
+        Assert.NotNull(joined);
+        Assert.Equal(2, paths.Count);
+        Assert.Contains(back, paths);
+        Assert.Equal(new[] { new Vec2(0, 0), new Vec2(10, 0), new Vec2(20, -8) },
+            (joined!.Start == new Vec2(0, 0) ? joined.Nodes : Enumerable.Reverse(joined.Nodes)).Select(n => n.Pos));
+        Assert.Null(EndSnapper.JoinAtEnd(paths, joined.Nodes[0].Pos == new Vec2(0, 0) ? joined.Nodes[0] : joined.Nodes[^1])); // nothing at (0,0)
     }
 
     [Fact]

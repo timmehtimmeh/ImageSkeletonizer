@@ -3,6 +3,15 @@
 Each `## <version>` section becomes the notes of that version's GitHub release
 (`installers/publish-release.sh`), and the app shows them when it offers an update.
 
+## 1.15.1
+- **Snap ends** no longer moves a junction onto lines it's already connected to a short way off. It used to collapse
+  the two forks of a crossing that were linked through a third point, and delete the link between them.
+- **Snap ends** now combines two lines whose ends meet (with nothing else ending there) into one cut.
+- New **Join at ends** button (J): joins the selected line with the line that continues it most smoothly where their
+  ends meet – at the selected end node only, or at both ends.
+- Building needs the .NET 10 SDK; Visual Studio 2022 can't build .NET 10 projects (use Visual Studio 2026, Rider, VS
+  Code or `dotnet build`).
+
 ## 1.15.0
 - **Update check**: shortly after it starts and every 6 hours, the app looks for a newer release on GitHub. If there
   is one, it shows what changed in every version since yours and offers to **Update now** (downloads the installer,

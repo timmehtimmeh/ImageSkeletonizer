@@ -653,12 +653,26 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
 
     public void ReportUpdateCancelled() => Status = "Update cancelled – your work is still open. Check again from Help when you're ready.";
 
-    public void ReportSnap(int moved, int removed) => Status = moved switch
+    public void ReportSnap(int moved, int removed, int combined)
     {
-        0 => $"No loose ends within {SnapEndsDistance:0.#} px of another line.",
-        _ => $"Snapped {moved} line end{(moved == 1 ? "" : "s")} onto the nearest line"
-             + (removed > 0 ? $" and removed {removed} doubled-up bit{(removed == 1 ? "" : "s")}" : "")
-             + " (Ctrl+Z undoes it).",
+        if (moved + removed + combined == 0)
+        {
+            Status = $"No loose ends within {SnapEndsDistance:0.#} px of another line.";
+            return;
+        }
+        var parts = new List<string>();
+        if (moved > 0) parts.Add($"snapped {moved} line end{(moved == 1 ? "" : "s")} onto the nearest line");
+        if (combined > 0) parts.Add($"combined {combined} pair{(combined == 1 ? "" : "s")} of lines that meet end to end");
+        if (removed > 0) parts.Add($"removed {removed} doubled-up bit{(removed == 1 ? "" : "s")}");
+        var text = string.Join(", ", parts);
+        Status = char.ToUpper(text[0]) + text[1..] + " (Ctrl+Z undoes it).";
+    }
+
+    public void ReportJoin(int joins) => Status = joins switch
+    {
+        0 => "No other line ends where this line ends, so there's nothing to join.",
+        1 => "Joined into one line (Ctrl+Z undoes it).",
+        _ => $"Joined at both ends into one line (Ctrl+Z undoes it).",
     };
 
     /// <summary>Call after the preview has changed <see cref="Paths"/>.</summary>

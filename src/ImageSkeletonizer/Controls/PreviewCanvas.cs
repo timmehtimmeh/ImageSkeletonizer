@@ -772,13 +772,13 @@ public sealed class PreviewCanvas : Control
     /// Moves loose ends within <paramref name="distance"/> onto the nearest line (one undo step). Returns the number of
     /// ends moved and of doubled-up bits removed.
     /// </summary>
-    public (int Moved, int Removed) SnapEnds(double distance)
+    public (int Moved, int Removed, int Combined) SnapEnds(double distance)
     {
-        if (Paths == null) return (0, 0);
+        if (Paths == null) return (0, 0, 0);
         var plan = EndSnapper.Find(Paths, distance);
-        int planned = plan.Count(m => m.Kind != EndSnapKind.Removed);
-        if (plan.Count == 0) return (0, 0);
-        StartEdit(planned == 1 ? "Snap 1 line end" : $"Snap {planned} line ends");
+        int planned = plan.Count(m => m.Kind is not (EndSnapKind.Removed or EndSnapKind.Combine));
+        if (plan.Count == 0) return (0, 0, 0);
+        StartEdit(planned == 0 ? "Combine lines" : planned == 1 ? "Snap 1 line end" : $"Snap {planned} line ends");
         var done = EndSnapper.Apply(Paths, distance);
         _selPath = null;
         _selNode = -1;
@@ -788,7 +788,47 @@ public sealed class PreviewCanvas : Control
         InvalidateVisual();
         RaiseEditCompleted();
         SelectionChanged?.Invoke(this, EventArgs.Empty);
-        return (done.Count(m => m.Kind != EndSnapKind.Removed), done.Count(m => m.Kind == EndSnapKind.Removed));
+        return (done.Count(m => m.Kind is not (EndSnapKind.Removed or EndSnapKind.Combine)), done.Count(m => m.Kind == EndSnapKind.Removed),
+            done.Count(m => m.Kind == EndSnapKind.Combine));
+    }
+
+    /// <summary>
+    /// Joins the selected line with the line that continues it most smoothly where their ends meet: at the selected
+    /// end node only, or at both ends when the whole line is selected (one undo step). Returns how many joins.
+    /// </summary>
+    public int JoinSelectionAtEnds()
+    {
+        if (Paths == null || _selPath == null || _selPath.Closed || _selPath.Nodes.Count < 2) return 0;
+        var p = _selPath;
+        var ends = _selNode == 0 || _selNode == p.Nodes.Count - 1
+            ? new[] { p.Nodes[_selNode] }
+            : new[] { p.Nodes[0], p.Nodes[^1] };
+        if (!ends.Any(e => EndSnapper.OtherEndsAt(Paths, e) > 0)) return 0;
+        StartEdit("Join at ends");
+        int joins = 0;
+        BezierPath? result = null;
+        foreach (var e in ends)
+            if (EndSnapper.JoinAtEnd(Paths, e) is { } j) { joins++; result = j; }
+        _selPath = result ?? Paths.FirstOrDefault(x => x.Nodes.Contains(ends[0]));
+        _selNode = -1;
+        _hover = default;
+        _cache.Clear();
+        InvalidateVisual();
+        RaiseEditCompleted();
+        SelectionChanged?.Invoke(this, EventArgs.Empty);
+        return joins;
+    }
+
+    /// <summary>Whether <see cref="JoinSelectionAtEnds"/> has anything to join.</summary>
+    public bool CanJoinSelectionAtEnds
+    {
+        get
+        {
+            if (Paths == null || _selPath == null || _selPath.Closed || _selPath.Nodes.Count < 2) return false;
+            var p = _selPath;
+            var ends = _selNode == 0 || _selNode == p.Nodes.Count - 1 ? new[] { p.Nodes[_selNode] } : new[] { p.Nodes[0], p.Nodes[^1] };
+            return ends.Any(e => EndSnapper.OtherEndsAt(Paths, e) > 0);
+        }
     }
 
     private static readonly IBrush SnapFromBrush = new SolidColorBrush(Color.FromRgb(255, 120, 0));
@@ -803,6 +843,12 @@ public sealed class PreviewCanvas : Control
         var removedPen = new Pen(new SolidColorBrush(Color.FromRgb(220, 0, 0)), 2.5 * s, lineCap: PenLineCap.Round);
         foreach (var sn in _snapPreview)
         {
+            if (sn.Kind == EndSnapKind.Combine)
+            {
+                // Two lines already meeting end to end that become one cut: a green ring.
+                ctx.DrawEllipse(null, new Pen(SnapJoinBrush, 2 * s), P(sn.From), 5 * s, 5 * s);
+                continue;
+            }
             if (sn.Kind == EndSnapKind.Removed)
             {
                 // A red cross over a bit that would be removed.
@@ -825,11 +871,13 @@ public sealed class PreviewCanvas : Control
         if (_snapPreview == null) return;
         int joins = _snapPreview.Count(x => x.Kind is EndSnapKind.Join or EndSnapKind.Close);
         int removed = _snapPreview.Count(x => x.Kind == EndSnapKind.Removed);
-        int ends = _snapPreview.Count - removed;
+        int combined = _snapPreview.Count(x => x.Kind == EndSnapKind.Combine);
+        int ends = _snapPreview.Count - removed - combined;
         string msg = _snapPreview.Count == 0
             ? "No loose ends are within the snap distance of another line"
-            : $"{ends} loose end{(ends == 1 ? "" : "s")} would move (orange rings) onto the nearest line"
+            : (ends > 0 ? $"{ends} loose end{(ends == 1 ? "" : "s")} would move (orange rings) onto the nearest line" : "No loose ends to move")
               + (joins > 0 ? $" · {joins} meet another end and join it (green)" : "")
+              + (combined > 0 ? $" · {combined} pair{(combined == 1 ? "" : "s")} of lines meeting end to end become one cut (green rings)" : "")
               + (removed > 0 ? $" · {removed} doubled-up bit{(removed == 1 ? "" : "s")} removed (red ✕)" : "")
               + " · click to apply";
         var text = new FormattedText(msg, System.Globalization.CultureInfo.CurrentCulture,

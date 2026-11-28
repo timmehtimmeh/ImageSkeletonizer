@@ -785,6 +785,42 @@ public class EndSnapTests
     }
 
     [Fact]
+    public void JoinAllPairsTheSmoothestContinuationsEverywhere()
+    {
+        var paths = new List<BezierPath>
+        {
+            // A T: west and east line up, south stays on its own.
+            Line((0, 0), (10, 0)), Line((10, 0), (20, 0)), Line((10, 0), (10, 10)),
+            // A cross elsewhere: two straight pairs.
+            Line((50, 0), (60, 0)), Line((60, 0), (70, 0)), Line((60, -10), (60, 0)), Line((60, 0), (60, 10)),
+            // A lone line.
+            Line((100, 0), (110, 5)),
+        };
+        var before = BezierPath.Fingerprint(paths);
+        var plan = EndSnapper.FindJoins(paths);
+        Assert.Equal(before, BezierPath.Fingerprint(paths)); // planning changes nothing
+        Assert.Equal(3, plan.Count);
+        Assert.All(plan, j => Assert.True(j.Turn < 1));
+        var done = EndSnapper.JoinAllAtEnds(paths);
+        Assert.Equal(plan.Select(j => j.At), done.Select(j => j.At));
+        Assert.Equal(5, paths.Count); // 8 lines, 3 joins
+        Assert.Contains(paths, p => new[] { p.Start, p.End }.Contains(new Vec2(0, 0)) && new[] { p.Start, p.End }.Contains(new Vec2(20, 0)));
+        Assert.Contains(paths, p => new[] { p.Start, p.End }.Contains(new Vec2(60, -10)) && new[] { p.Start, p.End }.Contains(new Vec2(60, 10)));
+        Assert.Empty(EndSnapper.FindJoins(paths));
+    }
+
+    [Fact]
+    public void JoinForASelectedLineOnlyTouchesThatLine()
+    {
+        var a = Line((0, 0), (10, 0));
+        var paths = new List<BezierPath> { a, Line((10, 0), (20, -8)), Line((10, 0), (2, 6)), Line((50, 0), (60, 0)), Line((60, 0), (70, 0)) };
+        var plan = EndSnapper.FindJoins(paths, new[] { a.Nodes[0], a.Nodes[^1] });
+        Assert.Single(plan); // only at a's east end; the pair at (60,0) is left alone
+        EndSnapper.JoinEndsOf(paths, new[] { a.Nodes[0], a.Nodes[^1] });
+        Assert.Equal(4, paths.Count);
+    }
+
+    [Fact]
     public void TracingSnapsEndsWhenEnabled()
     {
         // A T where the stem stops 2 px short of the bar.

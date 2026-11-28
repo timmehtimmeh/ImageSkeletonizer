@@ -18,6 +18,13 @@ public enum EndSnapKind
     Removed,
 }
 
+/// <summary>
+/// One join planned by <see cref="EndSnapper.FindJoins"/>: two lines meeting at <see cref="At"/> become one cut.
+/// <see cref="Through"/> is a short stretch of the resulting line around the joint (for previews); <see cref="Turn"/>
+/// the change of direction there, in degrees.
+/// </summary>
+public sealed record EndJoin(Vec2 At, Vec2[] Through, double Turn);
+
 /// <summary>One end move: a loose end at <see cref="From"/> goes to <see cref="To"/>.</summary>
 public sealed record EndSnap(Vec2 From, Vec2 To, double Distance, EndSnapKind Kind);
 
@@ -532,48 +539,127 @@ public static class EndSnapper
 
     /// <summary>
     /// Joins <paramref name="p"/> through its ends: at each end where other lines end too, it is joined with the one
-    /// that continues it most smoothly (the smallest change of direction). Returns the resulting line (p itself if
-    /// nothing joined).
+    /// that continues it most smoothly. Returns the resulting line (p itself if nothing joined).
     /// </summary>
     public static BezierPath JoinAtEnds(List<BezierPath> paths, BezierPath p)
     {
         if (p.Closed || p.Nodes.Count < 2) return p;
-        var current = p;
-        // p's nodes are reused by joins, so each end is found again in whatever line holds it by then.
-        foreach (var endNode in new[] { p.Nodes[0], p.Nodes[^1] })
-            current = JoinAtEnd(paths, endNode) ?? Owner(paths, endNode) ?? current;
-        return current;
+        var ends = new[] { p.Nodes[0], p.Nodes[^1] };
+        RunJoins(paths, ends);
+        return Owner(paths, ends[0]) ?? Owner(paths, ends[1]) ?? p;
     }
 
     /// <summary>
-    /// Joins the line that ends at <paramref name="endNode"/> with the line, among those ending at the same spot,
-    /// that continues it most smoothly. Returns the joined line, or null if no other line ends there.
+    /// Joins the line ending at <paramref name="endNode"/> with the line, among those ending at the same spot, that
+    /// continues it most smoothly. Returns the joined line, or null if no other line ends there.
     /// </summary>
     public static BezierPath? JoinAtEnd(List<BezierPath> paths, BezierNode endNode)
     {
+        var joins = RunJoins(paths, new[] { endNode });
+        if (joins.Count == 0) return null;
+        var at = joins[0].At;
+        return paths.FirstOrDefault(x => x.Nodes.Any(n => Vec2.Distance(n.Pos, at) <= Touching) && !x.Closed)
+            ?? paths.FirstOrDefault(x => x.Nodes.Any(n => Vec2.Distance(n.Pos, at) <= Touching));
+    }
+
+    /// <summary>
+    /// The joins <see cref="JoinAllAtEnds"/> (or, with <paramref name="only"/>, the joins of just those ends) would make,
+    /// without changing <paramref name="paths"/>.
+    /// </summary>
+    public static List<EndJoin> FindJoins(IReadOnlyList<BezierPath> paths, IEnumerable<BezierNode>? only = null)
+    {
+        // Work on a copy; map the chosen end nodes to their copies.
+        var map = new Dictionary<BezierNode, BezierNode>(ReferenceEqualityComparer.Instance);
+        var copy = new List<BezierPath>(paths.Count);
+        foreach (var p in paths)
         {
-            var holder = Owner(paths, endNode);
-            if (holder == null || holder.Closed) return null;
-            bool last = ReferenceEquals(holder.Nodes[^1], endNode);
-            var at = endNode.Pos;
-            // Direction of travel arriving at this end along the line.
-            var arrive = at - PointAlong(holder, last, 4);
-            BezierNode? best = null;
-            double bestTurn = double.MaxValue;
-            foreach (var q in paths)
-            {
-                if (q.Closed || q.Nodes.Count < 2) continue;
-                foreach (bool qLast in new[] { false, true })
-                {
-                    var n = qLast ? q.Nodes[^1] : q.Nodes[0];
-                    if (ReferenceEquals(n, endNode) || Vec2.Distance(n.Pos, at) > Touching) continue;
-                    var leave = PointAlong(q, qLast, 4) - at;
-                    double turn = Angle(arrive, leave);
-                    if (turn < bestTurn) { bestTurn = turn; best = n; }
-                }
-            }
-            return best == null ? null : JoinEnds(paths, endNode, best);
+            var c = p.Clone();
+            for (int i = 0; i < p.Nodes.Count && i < c.Nodes.Count; i++) map[p.Nodes[i]] = c.Nodes[i];
+            copy.Add(c);
         }
+        var onlyCopies = only?.Select(n => map.TryGetValue(n, out var c) ? c : n).ToList();
+        return RunJoins(copy, onlyCopies);
+    }
+
+    /// <summary>
+    /// Everywhere two or more line ends meet, joins them in pairs into single cuts, smoothest continuation first
+    /// (e.g. at a T where three lines end, the two that line up best become one line and the third stays
+    /// separate). Returns the joins made.
+    /// </summary>
+    public static List<EndJoin> JoinAllAtEnds(List<BezierPath> paths) => RunJoins(paths, null);
+
+    /// <summary>The joins of only these ends (each with its smoothest partner).</summary>
+    public static List<EndJoin> JoinEndsOf(List<BezierPath> paths, IEnumerable<BezierNode> ends) => RunJoins(paths, ends.ToList());
+
+    private static List<EndJoin> RunJoins(List<BezierPath> paths, IReadOnlyCollection<BezierNode>? only)
+    {
+        var result = new List<EndJoin>();
+        var allowed = only == null ? null : new HashSet<BezierNode>(only, ReferenceEqualityComparer.Instance);
+
+        // Every open line's ends, grouped by where they are.
+        var ends = new List<(BezierNode Node, BezierPath Path, bool Last)>();
+        foreach (var p in paths)
+        {
+            if (p.Closed || p.Nodes.Count < 2) continue;
+            ends.Add((p.Nodes[0], p, false));
+            ends.Add((p.Nodes[^1], p, true));
+        }
+        var grid = new Dictionary<(long, long), List<int>>();
+        for (int i = 0; i < ends.Count; i++)
+        {
+            var k = ((long)Math.Floor(ends[i].Node.Pos.X), (long)Math.Floor(ends[i].Node.Pos.Y));
+            if (!grid.TryGetValue(k, out var l)) grid[k] = l = new List<int>();
+            l.Add(i);
+        }
+
+        // Plan every spot first (on the geometry as it is), then join.
+        var plans = new List<(BezierNode A, BezierNode B, EndJoin Join)>();
+        var grouped = new bool[ends.Count];
+        for (int i = 0; i < ends.Count; i++)
+        {
+            if (grouped[i]) continue;
+            var at = ends[i].Node.Pos;
+            var here = new List<int>();
+            var (cx, cy) = ((long)Math.Floor(at.X), (long)Math.Floor(at.Y));
+            for (long gx = cx - 1; gx <= cx + 1; gx++)
+                for (long gy = cy - 1; gy <= cy + 1; gy++)
+                    if (grid.TryGetValue((gx, gy), out var l))
+                        foreach (int j in l)
+                            if (!grouped[j] && Vec2.Distance(at, ends[j].Node.Pos) <= Touching) here.Add(j);
+            foreach (int j in here) grouped[j] = true;
+            if (here.Count < 2) continue;
+            if (allowed != null && !here.Any(j => allowed.Contains(ends[j].Node))) continue;
+
+            // Each end's direction leaving the spot, and a short stretch of its line to show in the preview.
+            var leave = here.ToDictionary(j => j, j => PointAlong(ends[j].Path, ends[j].Last, 4) - at);
+            var pairs = new List<(int A, int B, double Turn)>();
+            for (int x = 0; x < here.Count; x++)
+                for (int y = x + 1; y < here.Count; y++)
+                {
+                    int a = here[x], b = here[y];
+                    if (allowed != null && !allowed.Contains(ends[a].Node) && !allowed.Contains(ends[b].Node)) continue;
+                    // The two ends of one line: only a real loop is closed, not a crumb.
+                    if (ReferenceEquals(ends[a].Path, ends[b].Path) && ends[a].Path.Length < 4) continue;
+                    // Arriving along a and carrying on along b: the change of direction.
+                    pairs.Add((a, b, Angle(-1 * leave[a], leave[b])));
+                }
+            var used = new HashSet<int>();
+            foreach (var (a, b, turn) in pairs.OrderBy(x => x.Turn))
+            {
+                if (used.Contains(a) || used.Contains(b)) continue;
+                used.Add(a);
+                used.Add(b);
+                // The joined line around the joint: back along a, then on along b (following their curves).
+                var sa = StretchAlong(ends[a].Path, ends[a].Last, 12);
+                sa.Reverse();
+                var through = sa.Concat(StretchAlong(ends[b].Path, ends[b].Last, 12).Skip(1)).ToArray();
+                plans.Add((ends[a].Node, ends[b].Node, new EndJoin(at, through, turn)));
+            }
+        }
+
+        foreach (var (a, b, join) in plans)
+            if (JoinEnds(paths, a, b) != null) result.Add(join);
+        return result;
     }
 
     /// <summary>How many other line ends sit at the spot of <paramref name="endNode"/> (an end of an open line).</summary>
@@ -587,6 +673,27 @@ public static class EndSnapper
             if (!ReferenceEquals(q.Nodes[^1], endNode) && Vec2.Distance(q.Nodes[^1].Pos, endNode.Pos) <= Touching) n++;
         }
         return n;
+    }
+
+    /// <summary>The first <paramref name="distance"/> px of a line from one of its ends, as points (starting at the end).</summary>
+    private static List<Vec2> StretchAlong(BezierPath p, bool fromLast, double distance)
+    {
+        var pts = p.Flatten();
+        if (fromLast) pts.Reverse();
+        var outPts = new List<Vec2> { pts[0] };
+        double walked = 0;
+        for (int i = 1; i < pts.Count; i++)
+        {
+            double seg = Vec2.Distance(pts[i - 1], pts[i]);
+            if (walked + seg >= distance && seg > 0)
+            {
+                outPts.Add(pts[i - 1] + (pts[i] - pts[i - 1]) * ((distance - walked) / seg));
+                return outPts;
+            }
+            walked += seg;
+            outPts.Add(pts[i]);
+        }
+        return outPts;
     }
 
     /// <summary>The point <paramref name="distance"/> px along a line from one of its ends (or its far end if shorter).</summary>

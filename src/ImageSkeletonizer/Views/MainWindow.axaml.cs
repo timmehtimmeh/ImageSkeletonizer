@@ -28,6 +28,9 @@ public partial class MainWindow : Window
         // Hovering "Snap ends" previews the moves on the drawing.
         SnapEndsButton.PointerEntered += (_, _) => { if (Vm is { } vm) Preview.ShowSnapPreview(vm.SnapEndsDistance); };
         SnapEndsButton.PointerExited += (_, _) => Preview.ClearSnapPreview();
+        // Same for "Join at ends".
+        JoinEndsButton.PointerEntered += (_, _) => Preview.ShowJoinPreview();
+        JoinEndsButton.PointerExited += (_, _) => Preview.ClearJoinPreview();
         Preview.EditCompleted += (_, _) => Vm?.EndEdit();
         Preview.SelectionChanged += (_, _) => UpdateEditButtons();
         DrawToggle.IsCheckedChanged += (_, _) =>
@@ -62,7 +65,7 @@ public partial class MainWindow : Window
         CornerNodeButton.IsEnabled = node && kind != NodeKind.Corner;
         DeleteNodeButton.IsEnabled = node;
         DeletePathButton.IsEnabled = path;
-        JoinEndsButton.IsEnabled = path && !Preview.DrawMode && Preview.CanJoinSelectionAtEnds;
+        JoinEndsButton.Content = path ? "Join at ends" : "Join all at ends";
         EditHint.Text = Preview.DrawMode ? HintDraw : node ? (Preview.SelectedNodeIsEnd ? HintNodeEnd : HintNode) : path ? HintPath : HintNone;
         // The hint wraps onto its own line, so no tooltip is needed to read it.
         if (Preview.DrawMode)
@@ -81,7 +84,9 @@ public partial class MainWindow : Window
     private void JoinAtEnds()
     {
         if (Vm is not { } vm) return;
-        vm.ReportJoin(Preview.JoinSelectionAtEnds());
+        bool selection = Preview.JoinWorksOnSelection;
+        vm.ReportJoin(Preview.JoinSelectionAtEnds(), selection);
+        if (JoinEndsButton.IsPointerOver) Preview.ShowJoinPreview();
         Preview.Focus();
     }
 
@@ -178,7 +183,7 @@ public partial class MainWindow : Window
                 e.Handled = Preview.SetSelectedKind(NodeKind.Smooth);
                 break;
             case Key.J when !ctrl:
-                if (Preview.SelectedPath != null && !Preview.DrawMode)
+                if (!Preview.DrawMode)
                 {
                     JoinAtEnds();
                     e.Handled = true;

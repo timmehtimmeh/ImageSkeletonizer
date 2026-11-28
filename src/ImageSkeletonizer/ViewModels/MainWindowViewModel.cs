@@ -668,11 +668,13 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
         Status = char.ToUpper(text[0]) + text[1..] + " (Ctrl+Z undoes it).";
     }
 
-    public void ReportJoin(int joins) => Status = joins switch
+    public void ReportJoin(int joins, bool selection) => Status = (joins, selection) switch
     {
-        0 => "No other line ends where this line ends, so there's nothing to join.",
-        1 => "Joined into one line (Ctrl+Z undoes it).",
-        _ => $"Joined at both ends into one line (Ctrl+Z undoes it).",
+        (0, true) => "No other line ends where this line ends, so there's nothing to join.",
+        (0, false) => "No lines meet end to end, so there's nothing to join.",
+        (1, true) => "Joined into one line (Ctrl+Z undoes it).",
+        (_, true) => "Joined at both ends into one line (Ctrl+Z undoes it).",
+        (_, false) => $"Joined {joins} pair{(joins == 1 ? "" : "s")} of lines that meet end to end into single cuts (Ctrl+Z undoes it).",
     };
 
     /// <summary>Call after the preview has changed <see cref="Paths"/>.</summary>

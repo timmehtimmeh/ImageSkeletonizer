@@ -3,6 +3,12 @@
 Each `## <version>` section becomes the notes of that version's GitHub release
 (`installers/publish-release.sh`), and the app shows them when it offers an update.
 
+## 1.15.2
+- **Join all at ends** works on the whole drawing when nothing is selected: wherever line ends meet, lines are paired
+  into single cuts, smoothest continuation first. With a line selected it still joins just that line (or just its
+  selected end), which lets you choose a different pairing.
+- Hover over the button to preview the joins: each is drawn in green along the joined line through its meeting point.
+
 ## 1.15.1
 - **Snap ends** no longer moves a junction onto lines it's already connected to a short way off. It used to collapse
   the two forks of a crossing that were linked through a third point, and delete the link between them.

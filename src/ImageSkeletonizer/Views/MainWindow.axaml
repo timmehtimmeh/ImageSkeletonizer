@@ -196,8 +196,8 @@
                   ToolTip.Tip="Remove the selected node; the curve is refitted across the gap (Delete)" />
           <Button Name="DeletePathButton" Content="Delete path" Click="OnDeletePathClick" IsEnabled="False" ToolTip.ShowOnDisabled="True"
                   ToolTip.Tip="Remove the whole selected path (Shift+Delete)" />
-          <Button Name="JoinEndsButton" Content="Join at ends" Click="OnJoinEndsClick" IsEnabled="False" ToolTip.ShowOnDisabled="True"
-                  ToolTip.Tip="Make the selected line one cut with the line that continues it where their ends meet. With an end node selected, only at that end; otherwise at both ends. Where several lines end at the same point, it picks the one that carries on most smoothly (J)" />
+          <Button Name="JoinEndsButton" Content="Join all at ends" Click="OnJoinEndsClick" IsEnabled="{Binding HasImage}" ToolTip.ShowOnDisabled="True"
+                  ToolTip.Tip="Where line ends meet, make lines into single cuts, pairing each line with the one that carries on most smoothly. With nothing selected: across the whole drawing. With a line selected: just that line (or just its selected end node). Hover to see which lines would be joined (J)" />
           <Rectangle Width="1" Margin="6,2" Fill="{DynamicResource SystemControlForegroundBaseLowBrush}" />
           <Button Name="SnapEndsButton" Content="Snap ends" Click="OnSnapEndsClick" IsEnabled="{Binding HasImage}" ToolTip.ShowOnDisabled="True"
                   ToolTip.Tip="Move loose line ends that are within the snap distance (Line tracing settings) onto the closest line. Hover to see which ends would move and where" />

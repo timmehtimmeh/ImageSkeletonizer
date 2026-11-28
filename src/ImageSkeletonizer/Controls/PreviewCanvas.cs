@@ -792,43 +792,103 @@ public sealed class PreviewCanvas : Control
             done.Count(m => m.Kind == EndSnapKind.Combine));
     }
 
+    // ------------------------------------------------------------------ joining lines that meet at their ends
+
+    private List<EndJoin>? _joinPreview;
+    private bool _joinPreviewForSelection;
+
+    /// <summary>The ends Join at ends works on: the selected end node, or both ends of the selected line; null = all.</summary>
+    private BezierNode[]? JoinScope()
+    {
+        if (_selPath == null || _selPath.Closed || _selPath.Nodes.Count < 2) return null;
+        var p = _selPath;
+        return _selNode == 0 || _selNode == p.Nodes.Count - 1 ? new[] { p.Nodes[_selNode] } : new[] { p.Nodes[0], p.Nodes[^1] };
+    }
+
+    /// <summary>Shows which lines Join at ends would make one cut, and where. Returns the planned joins.</summary>
+    public IReadOnlyList<EndJoin> ShowJoinPreview()
+    {
+        var scope = JoinScope();
+        _joinPreviewForSelection = scope != null;
+        _joinPreview = Paths == null ? new List<EndJoin>() : EndSnapper.FindJoins(Paths, scope);
+        InvalidateVisual();
+        return _joinPreview;
+    }
+
+    public void ClearJoinPreview()
+    {
+        if (_joinPreview == null) return;
+        _joinPreview = null;
+        InvalidateVisual();
+    }
+
     /// <summary>
-    /// Joins the selected line with the line that continues it most smoothly where their ends meet: at the selected
-    /// end node only, or at both ends when the whole line is selected (one undo step). Returns how many joins.
+    /// Where line ends meet, joins lines into single cuts, each with the line that continues it most smoothly: for the
+    /// selected end node, the selected line's two ends, or (nothing selected) the whole drawing. One undo step.
     /// </summary>
     public int JoinSelectionAtEnds()
     {
-        if (Paths == null || _selPath == null || _selPath.Closed || _selPath.Nodes.Count < 2) return 0;
-        var p = _selPath;
-        var ends = _selNode == 0 || _selNode == p.Nodes.Count - 1
-            ? new[] { p.Nodes[_selNode] }
-            : new[] { p.Nodes[0], p.Nodes[^1] };
-        if (!ends.Any(e => EndSnapper.OtherEndsAt(Paths, e) > 0)) return 0;
-        StartEdit("Join at ends");
-        int joins = 0;
-        BezierPath? result = null;
-        foreach (var e in ends)
-            if (EndSnapper.JoinAtEnd(Paths, e) is { } j) { joins++; result = j; }
-        _selPath = result ?? Paths.FirstOrDefault(x => x.Nodes.Contains(ends[0]));
+        if (Paths == null) return 0;
+        var scope = JoinScope();
+        if (EndSnapper.FindJoins(Paths, scope).Count == 0) return 0;
+        StartEdit(scope == null ? "Join lines at their ends" : "Join at ends");
+        var joins = scope == null ? EndSnapper.JoinAllAtEnds(Paths) : EndSnapper.JoinEndsOf(Paths, scope);
+        if (scope != null)
+            _selPath = Paths.FirstOrDefault(x => scope.Any(e => x.Nodes.Contains(e)))
+                       ?? Paths.FirstOrDefault(x => joins.Count > 0 && x.Nodes.Any(n => Vec2.Distance(n.Pos, joins[0].At) < 0.3));
+        else _selPath = null;
         _selNode = -1;
         _hover = default;
         _cache.Clear();
+        _joinPreview = null;
         InvalidateVisual();
         RaiseEditCompleted();
         SelectionChanged?.Invoke(this, EventArgs.Empty);
-        return joins;
+        return joins.Count;
     }
 
-    /// <summary>Whether <see cref="JoinSelectionAtEnds"/> has anything to join.</summary>
-    public bool CanJoinSelectionAtEnds
+    /// <summary>Whether the selection is a line (the button then joins only that line).</summary>
+    public bool JoinWorksOnSelection => JoinScope() != null;
+
+    private void DrawJoinPreview(DrawingContext ctx, double s)
     {
-        get
+        if (_joinPreview == null) return;
+        var glow = new Pen(new SolidColorBrush(Color.FromArgb(110, 0, 170, 60)), 7 * s, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
+        var line = new Pen(SnapJoinBrush, 2.2 * s, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
+        foreach (var j in _joinPreview)
         {
-            if (Paths == null || _selPath == null || _selPath.Closed || _selPath.Nodes.Count < 2) return false;
-            var p = _selPath;
-            var ends = _selNode == 0 || _selNode == p.Nodes.Count - 1 ? new[] { p.Nodes[_selNode] } : new[] { p.Nodes[0], p.Nodes[^1] };
-            return ends.Any(e => EndSnapper.OtherEndsAt(Paths, e) > 0);
+            var g = new StreamGeometry();
+            using (var c = g.Open())
+            {
+                c.BeginFigure(P(j.Through[0]), false);
+                for (int i = 1; i < j.Through.Length; i++) c.LineTo(P(j.Through[i]));
+                c.EndFigure(false);
+            }
+            ctx.DrawGeometry(null, glow, g);
+            ctx.DrawGeometry(null, line, g);
+            ctx.DrawEllipse(Brushes.White, new Pen(SnapJoinBrush, 1.5 * s), P(j.At), 3 * s, 3 * s);
         }
+    }
+
+    private void DrawJoinPreviewLabel(DrawingContext ctx)
+    {
+        if (_joinPreview == null) return;
+        int n = _joinPreview.Count;
+        string msg = n == 0
+            ? (_joinPreviewForSelection ? "No other line ends where this line ends" : "No lines meet end to end")
+            : (_joinPreviewForSelection ? $"The selected line would be joined at {n} end{(n == 1 ? "" : "s")}" : $"{n} pair{(n == 1 ? "" : "s")} of lines would become one cut")
+              + " (green: the joined line through each meeting point, taking the smoothest continuation) · click to apply";
+        DrawBanner(ctx, msg, Color.FromArgb(225, 0, 120, 50));
+    }
+
+    private void DrawBanner(DrawingContext ctx, string msg, Color background)
+    {
+        var text = new FormattedText(msg, System.Globalization.CultureInfo.CurrentCulture,
+            FlowDirection.LeftToRight, Typeface.Default, 13, Brushes.White) { MaxTextWidth = Math.Max(200, Bounds.Width - 40) };
+        // Bottom left, clear of the button's tooltip.
+        var pos = new Point(12, Math.Max(10, Bounds.Height - text.Height - 12));
+        ctx.DrawRectangle(new SolidColorBrush(background), null, new Rect(pos.X - 6, pos.Y - 4, text.Width + 12, text.Height + 8), 4, 4);
+        ctx.DrawText(text, pos);
     }
 
     private static readonly IBrush SnapFromBrush = new SolidColorBrush(Color.FromRgb(255, 120, 0));
@@ -1323,6 +1383,7 @@ public sealed class PreviewCanvas : Control
             if (DrawMode) DrawDraftOverlay(context, s);
             DrawSuggestion(context, s);
             DrawSnapPreview(context, s);
+            DrawJoinPreview(context, s);
         }
         if (ShowPaths)
         {
@@ -1331,6 +1392,7 @@ public sealed class PreviewCanvas : Control
             DrawDrawSnapLabel(context);
         }
         DrawSnapPreviewLabel(context);
+        DrawJoinPreviewLabel(context);
     }
 
     // ------------------------------------------------------------------ joining lines by dragging nodes

@@ -138,7 +138,7 @@ public static class HelpContent
             new("Delete a line", "Select it and press Shift+Delete (or Delete path)."),
             new("Smooth / corner", "Press [[S]] or [[C]], use the Smooth / Corner buttons, or double-click the node. Making a straight corner smooth pulls out new handles."),
             new("Snap ends (button)", "Moves loose ends that are within the snap distance of another line onto the closest line, including on lines you have edited or drawn. Hover over the button first: orange rings show each end that would move, with a line to where it goes (purple: onto the line, green: joins another line's end), green rings mark lines meeting end to end that become one cut, and a red ✕ marks a doubled-up piece that would be removed; the bar at the bottom counts them. One click, one undo step."),
-            new("Join at ends (J)", "Makes the selected line one cut with the line that continues it where their ends meet. Select an end node first to join only at that end; with the whole line selected it joins at both ends. Where several lines end at the same point, it takes the one that carries on most smoothly. Useful where Max bend is low and lines stop at every junction."),
+            new("Join all at ends / Join at ends (J)", "Where line ends meet, makes lines into single cuts, pairing each line with the one that carries on most smoothly (at a T, the two that line up best join and the third stays separate). With nothing selected the button reads Join all at ends and works on the whole drawing; with a line selected it reads Join at ends and joins just that line, at both ends, or only at its selected end node – use this to choose a different pairing than the smoothest. Hover over the button to see the joins in green, drawn along the joined lines. Useful where Max bend is low and lines stop at every junction."),
             new("Extend a line quickly", "Select an end node and Ctrl+click beyond it to add straight segments. With nothing selected, Ctrl+click starts a new line."),
         }),
 
@@ -194,7 +194,7 @@ public static class HelpContent
             new("[[D]]", "Draw tool on/off."),
             new("Delete, Backspace", "Delete the selected node (while drawing: remove the last point)."),
             new("Shift+Delete", "Delete the selected line."),
-            new("[[J]]", "Join the selected line (or the selected end) with the line that continues it."),
+            new("[[J]]", "Join at ends: the selected line (or its selected end) with the line that continues it; with nothing selected, all lines meeting end to end across the drawing."),
             new("[[S]] / [[C]]", "Make the selected node smooth / a corner."),
             new("Esc", "Deselect; in the draw tool finish the line, then leave the tool."),
             new("Enter", "Finish the line being drawn."),

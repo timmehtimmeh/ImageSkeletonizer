@@ -405,6 +405,38 @@ public class ProjectFileTests
     }
 
     [Fact]
+    public void ProjectStoresUncompressedThumbnailAsFirstEntry()
+    {
+        var png = DrawingPng();
+        var project = new SkeletonProject { ImageFileName = "d.png", ImageBytes = png, ImageWidth = 240, ImageHeight = 160, Paths = new(), Settings = new ExportSettings() };
+        var ms = new MemoryStream();
+        project.Save(ms);
+
+        ms.Position = 0;
+        using (var zip = new System.IO.Compression.ZipArchive(ms, System.IO.Compression.ZipArchiveMode.Read, leaveOpen: true))
+        {
+            var first = zip.Entries[0];
+            Assert.Equal(ProjectThumbnail.EntryName, first.FullName);
+            Assert.Equal(first.Length, first.CompressedLength); // stored, so native readers need no inflate
+        }
+        ms.Position = 0;
+        var thumb = SkeletonProject.ReadThumbnail(ms);
+        Assert.NotNull(thumb);
+        using var bmp = SkiaSharp.SKBitmap.Decode(thumb);
+        Assert.Equal(240, bmp.Width); // never upscaled
+        Assert.Equal(160, bmp.Height);
+
+        // External thumbnailer entry point honours the requested size.
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        var isk = Path.Combine(dir, "t.isk");
+        File.WriteAllBytes(isk, ms.ToArray());
+        var outPng = Path.Combine(dir, "t.png");
+        Assert.True(ProjectThumbnail.WriteThumbnail(isk, outPng, 64));
+        using var small = SkiaSharp.SKBitmap.Decode(outPng);
+        Assert.Equal(64, small.Width);
+    }
+
+    [Fact]
     public void ProjectRoundTripsImageSettingsAndEditedPathsExactly()
     {
         var png = DrawingPng();

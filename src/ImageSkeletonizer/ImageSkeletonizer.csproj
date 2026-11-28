@@ -24,7 +24,11 @@
   </ItemGroup>
 
   <ItemGroup>
-    <AvaloniaResource Include="Assets\**" />
+    <AvaloniaResource Include="Assets\**" Exclude="Assets\native\**" />
+    <!-- Used without Avalonia running (thumbnail mode, file-type registration). -->
+    <EmbeddedResource Include="Assets\icon-256.png" LogicalName="icon-256.png" />
+    <!-- Explorer thumbnail handler for .isk files, built from native/IskThumbnail (see build.sh there). -->
+    <EmbeddedResource Include="Assets\native\win-x64\IskThumbnail.dll" LogicalName="IskThumbnail.dll" />
   </ItemGroup>
 
   <ItemGroup>

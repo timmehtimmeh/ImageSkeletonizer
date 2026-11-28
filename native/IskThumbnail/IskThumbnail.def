@@ -1,0 +1,4 @@
+LIBRARY IskThumbnail
+EXPORTS
+    DllGetClassObject PRIVATE
+    DllCanUnloadNow PRIVATE

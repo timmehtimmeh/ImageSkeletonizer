@@ -31,6 +31,12 @@ public sealed class AppSettings
     /// <summary>Ask before a settings change re-traces over edits to traced lines.</summary>
     public bool AskBeforeRetrace { get; set; } = true;
 
+    /// <summary>
+    /// Register .isk files with the file manager (thumbnails, icon, open with) on start. Turned off by
+    /// <c>--unregister-file-type</c>.
+    /// </summary>
+    public bool IntegrateWithFileManager { get; set; } = true;
+
     // Window
     public double? WindowWidth { get; set; }
     public double? WindowHeight { get; set; }

@@ -11,7 +11,8 @@ including lettering — becomes **one** path down its centre, not an outline wit
 ## Features
 
 - Drag & drop an image onto the window, or use **Open…**
-- **Projects** (`.isk`): save the image, settings and your edited lines in one file and continue editing later
+- **Projects** (`.isk`): save the image, settings and your edited lines in one file and continue editing later;
+  project files show a preview of the drawing in Explorer, Finder and Linux file managers
 - Drop an SVG exported earlier to reuse its settings on a new image (see below)
 - Opens PNG, JPG, GIF, WebP (lossy, lossless and transparent) and BMP; animated GIFs use their first frame
 - Automatic (Otsu) or manual threshold; inverted (light-on-dark) drawings; transparent PNG/GIF/WebP images are composited on white
@@ -134,7 +135,7 @@ manual edits were made (`manualEdits`). Loading settings from such an SVG re-tra
 edits themselves are not re-applied.
 
 Every option in the app shows an explanation when you hover over it, and **? Help** (or **F1**) opens a
-searchable help window that explains all options, editing, drawing, joining (including the Shift behaviour),
+help window with a tab for each topic, searchable across all of them, that explains all options, editing, drawing, joining (including the Shift behaviour),
 suggestions, re-tracing, shortcuts and tips.
 
 ## Projects: continue editing later
@@ -154,8 +155,31 @@ directly; **Save as…** (**Ctrl+Shift+S**) picks a new name. A **•** in the w
 changes. Closing the app (or **Ctrl+Q**) with unsaved changes asks whether to save them first (**Save**,
 **Don't Save** or **Cancel**). The undo history itself is not stored in the file.
 
-The `.isk` file is an ordinary zip archive (`project.json`, `image/<name>`, `cut.svg`), so the image and SVG
-can be pulled out with any unzip tool.
+The `.isk` file is an ordinary zip archive (`thumbnail.png`, `project.json`, `image/<name>`, `cut.svg`), so the
+image and SVG can be pulled out with any unzip tool.
+
+### Thumbnails and file icons
+
+Project files show a preview of their drawing in the file manager. This is set up per user, without
+administrator rights:
+
+| System | What you get | How |
+|---|---|---|
+| **Windows** (x64) | Explorer thumbnails (Medium icons and larger); `.isk` opens in the app on double-click | When the app starts it copies a small thumbnail handler (`native/IskThumbnail`, a C++ COM DLL embedded in the app) to `%LOCALAPPDATA%\ImageSkeletonizer` and registers it under `HKCU\Software\Classes` |
+| **macOS** | A Finder icon of the drawing on every saved project | Set with `NSWorkspace setIcon:forFile:` on each save. It is lost when the file is copied to a non-Mac drive, zipped or uploaded; open and save again to restore it |
+| **Linux** | Thumbnails in GNOME Files, Nemo, Caja and Thunar (tumbler); `.isk` file type, menu entry and icon | When the app starts it writes a MIME type, `~/.local/share/thumbnailers/imageskeletonizer.thumbnailer` (runs `ImageSkeletonizer --thumbnail in out size`), a `.desktop` entry and icons under `~/.local/share` |
+
+Notes:
+
+- On GNOME, thumbnailers run in a sandbox that can only see system folders, so the app has to be installed under
+  `/usr` (for example `/usr/local/bin`) for previews to appear there. KDE Dolphin doesn't use freedesktop
+  thumbnailers.
+- Projects saved before v1.11 have no stored preview; open and save them once (Linux renders them from the image
+  anyway).
+- `ImageSkeletonizer --unregister-file-type` removes the registration and stops the app re-adding it;
+  `--register-file-type` turns it back on.
+- The Windows handler is prebuilt in `src/ImageSkeletonizer/Assets/native/win-x64`. To rebuild it you need
+  MinGW-w64 (`apt install g++-mingw-w64-x86-64`, or MSYS2 on Windows) and run `native/IskThumbnail/build.sh`.
 
 ## Remembered settings
 
@@ -208,6 +232,7 @@ From the command line the same works: `ImageSkeletonizer drawing.png previous-cu
 - `src/ImageSkeletonizer.Core` — image loading, thresholding, thinning, graph tracing, smoothing, Bézier fitting and editing operations, line suggestions, SVG writer, `.isk` project files (no UI dependencies)
 - `src/ImageSkeletonizer` — Avalonia desktop app
 - `src/ImageSkeletonizer.Cli` — command-line front end
+- `native/IskThumbnail` — Windows Explorer thumbnail handler for `.isk` files (C++, WIC); its zip lookup (`IskZip.h`) has a native test, `test_zip.cpp`
 - `tests/ImageSkeletonizer.Tests` — xUnit tests that check every line, crossing and ring comes out as the expected number of single paths
 
 ## License

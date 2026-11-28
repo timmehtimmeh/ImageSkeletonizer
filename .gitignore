@@ -482,3 +482,6 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# MinGW build output (the copy in src/ImageSkeletonizer/Assets/native is the tracked one)
+native/IskThumbnail/*.dll

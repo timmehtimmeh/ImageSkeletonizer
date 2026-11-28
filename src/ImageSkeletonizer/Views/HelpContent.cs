@@ -5,9 +5,26 @@ public static class HelpContent
 {
     public sealed record Entry(string Term, string Text);
 
-    public sealed record Section(string Title, string? Intro, IReadOnlyList<Entry> Entries);
+    public sealed record Section(string Title, string? Intro, IReadOnlyList<Entry> Entries)
+    {
+        /// <summary>Short label for the section's tab.</summary>
+        public string Tab { get; init; } = Title;
+    }
 
-    public static IReadOnlyList<Section> Sections { get; } = new List<Section>
+    private static readonly Dictionary<string, string> TabNames = new()
+    {
+        ["Settings: 1 · Ink detection"] = "Ink detection",
+        ["Settings: 2 · Line tracing"] = "Line tracing",
+        ["Settings: 3 · Smoothing & curves"] = "Smoothing & curves",
+        ["Settings: 4 · SVG export"] = "SVG export",
+        ["Joining lines by dragging a node"] = "Joining lines",
+        ["Drawing new lines"] = "Drawing lines",
+        ["Changing settings after editing"] = "Re-tracing after edits",
+        ["Undo and redo"] = "Undo & redo",
+        ["Keyboard and mouse"] = "Keyboard & mouse",
+    };
+
+    public static IReadOnlyList<Section> Sections { get; } = WithTabs(new List<Section>
     {
         new("Getting started",
             "ImageSkeletonizer turns line drawings into cut paths for a blade cutter such as the Bambu Lab H2D. Every drawn line, however thick, becomes one path down its middle, so the cutter cuts it once instead of going round both sides.",
@@ -30,6 +47,15 @@ public static class HelpContent
             new(".isk files", "A project is an ordinary zip file (project.json, image/…, cut.svg), so any unzip tool can take the image or the SVG out of it."),
             new("Closing with unsaved changes", "Closing the window (or Ctrl+Q) asks Save / Don't Save / Cancel. Save only closes if the save succeeds."),
             new("Remembered settings", "Your settings, the display options, the window size and position and the last folder are remembered between sessions automatically (settings.json in %APPDATA%\\ImageSkeletonizer on Windows, ~/.config/ImageSkeletonizer on Linux and macOS). Delete that file to start fresh."),
+        }),
+
+        new("Thumbnails & file icons", "Project files show a preview of their drawing in the file manager. This is set up for your user account only; no administrator rights are needed.", new List<Entry>
+        {
+            new("Windows", "When the app starts it registers .isk files for your account: Explorer shows the drawing as the file's thumbnail (Medium icons or larger), and double-clicking a project opens it in Image Skeletonizer. A small thumbnail helper is kept in %LOCALAPPDATA%\\ImageSkeletonizer. Works with 64-bit Intel/AMD Windows."),
+            new("macOS", "Every project you save gets a Finder icon showing its drawing. The icon stays with the file on Mac disks but is lost when the file is copied to a non-Mac drive, zipped or uploaded; open and save it again to bring it back."),
+            new("Linux", "When the app starts it adds an .isk file type, a thumbnailer, a menu entry and icons under ~/.local/share. GNOME Files, Nemo, Caja and Thunar (with tumbler) then show previews. GNOME runs thumbnailers in a sandbox that only sees system folders, so there the app must live under /usr (for example /usr/local/bin). KDE Dolphin doesn't use these thumbnailers."),
+            new("Projects from before v1.11", "They have no stored preview. Open and save them once to add it (Linux renders them from the image anyway)."),
+            new("Turning it off", "Run the app once with --unregister-file-type to remove the registration and stop it coming back; --register-file-type turns it on again."),
         }),
 
         new("Viewing", null, new List<Entry>
@@ -176,5 +202,8 @@ public static class HelpContent
             new("A short line is missing", "Hover over it for a suggested line, or lower Prune branches under."),
             new("Thin lines disappear", "Set Pre-blur to 0 and check Ignore specks under."),
         }),
-    };
+    });
+
+    private static List<Section> WithTabs(List<Section> sections) =>
+        sections.Select(s => TabNames.TryGetValue(s.Title, out var t) ? s with { Tab = t } : s).ToList();
 }

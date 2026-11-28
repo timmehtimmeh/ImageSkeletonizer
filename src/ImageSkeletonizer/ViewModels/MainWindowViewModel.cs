@@ -475,6 +475,7 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
                 TracedFingerprint = _tracedFingerprint,
             };
             await Task.Run(() => project.Save(path));
+            FileAssociations.ApplyFileIcon(path, _imageBytes); // Finder icon (macOS only)
             ProjectPath = path;
             FilePath = path;
             IsDirty = false;

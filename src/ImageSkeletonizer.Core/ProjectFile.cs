@@ -11,6 +11,8 @@ namespace ImageSkeletonizer.Core;
 /// <item><c>project.json</c> – settings and every path with its exact nodes, handles and node kinds</item>
 /// <item><c>image/&lt;original file name&gt;</c> – the source image, byte for byte</item>
 /// <item><c>cut.svg</c> – the current cut as a ready-to-use SVG (for convenience; not read back)</item>
+/// <item><c>thumbnail.png</c> – a small preview of the image, stored first and uncompressed so file managers
+/// (Windows Explorer, Linux thumbnailers) can show it cheaply</item>
 /// </list>
 /// </summary>
 public sealed class SkeletonProject
@@ -52,6 +54,15 @@ public sealed class SkeletonProject
     {
         using var zip = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true);
 
+        // Preview first, stored (not compressed), so readers can find and use it without unpacking anything else.
+        var thumb = ProjectThumbnail.Render(ImageBytes, ProjectThumbnail.StoredSize);
+        if (thumb != null)
+        {
+            var t = zip.CreateEntry(ProjectThumbnail.EntryName, CompressionLevel.NoCompression);
+            using var s = t.Open();
+            s.Write(thumb);
+        }
+
         var dto = new ProjectDto
         {
             FormatVersion = CurrentFormatVersion,
@@ -87,6 +98,18 @@ public sealed class SkeletonProject
     {
         using var fs = File.OpenRead(path);
         return Load(fs);
+    }
+
+    /// <summary>The stored preview PNG of a project file, or null if it has none (projects saved before v1.11).</summary>
+    public static byte[]? ReadThumbnail(Stream stream)
+    {
+        using var zip = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true);
+        var e = zip.GetEntry(ProjectThumbnail.EntryName);
+        if (e == null) return null;
+        using var s = e.Open();
+        using var ms = new MemoryStream();
+        s.CopyTo(ms);
+        return ms.ToArray();
     }
 
     public static SkeletonProject Load(Stream stream)

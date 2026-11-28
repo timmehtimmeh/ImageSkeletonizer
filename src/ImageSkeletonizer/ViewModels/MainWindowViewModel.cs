@@ -190,7 +190,7 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
         nameof(JoinAtJunctions), nameof(JoinMaxTurnDegrees), nameof(Smooth), nameof(SmoothPasses),
         nameof(SimplifyTolerance), nameof(FitTolerance), nameof(CornerAngle), nameof(OptimizeOrder), nameof(MinStrokeLength),
         nameof(DotsAsCircles), nameof(DotMaxElongation), nameof(DotSizePercent), nameof(DotsFollowOutline),
-        nameof(SnapEnds), nameof(SnapEndsDistance), nameof(TraceOutlines),
+        nameof(SnapEnds), nameof(SnapEndsDistance), nameof(TraceOutlines), nameof(JoinTouchingEnds),
     };
 
     public ReactiveCommand<Unit, Unit> ResetDefaultsCommand { get; }
@@ -334,6 +334,10 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
 
     /// <summary>The opposite of <see cref="TraceOutlines"/> (for the radio buttons and for greying out).</summary>
     public bool TraceCentreLines { get => !TraceOutlines; set => TraceOutlines = !value; }
+
+    private bool _joinTouchingEnds = true;
+    /// <summary>Join lines whose ends touch into single cuts after tracing.</summary>
+    public bool JoinTouchingEnds { get => _joinTouchingEnds; set => this.RaiseAndSetIfChanged(ref _joinTouchingEnds, value); }
 
     private bool _snapEnds = true;
     /// <summary>Move loose ends onto nearby lines automatically after every trace.</summary>
@@ -805,6 +809,7 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
         DotsAsCircles = v.DotsAsCircles; DotMaxElongation = v.DotMaxElongation; DotSizePercent = v.DotSizePercent;
         DotsFollowOutline = v.DotsFollowOutline;
         TraceOutlines = v.TraceOutlines;
+        JoinTouchingEnds = v.JoinTouchingEnds;
         SnapEnds = v.SnapEndsDistance > 0;
         if (v.SnapEndsDistance > 0) SnapEndsDistance = v.SnapEndsDistance;
     }
@@ -848,6 +853,7 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
         DotsFollowOutline = DotsFollowOutline,
         SnapEndsDistance = SnapEnds ? SnapEndsDistance : 0,
         TraceOutlines = TraceOutlines,
+        JoinTouchingEnds = JoinTouchingEnds,
     };
 
     // ---------- Processing ----------

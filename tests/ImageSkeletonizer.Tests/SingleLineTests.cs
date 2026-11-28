@@ -108,7 +108,7 @@ public class SingleLineTests
             p.StrokeWidth = 6;
             c.DrawLine(60, 60, 340, 340, p);
             c.DrawLine(60, 340, 340, 60, p);
-        }, vo: new VectorOptions { JoinAtJunctions = false });
+        }, vo: new VectorOptions { JoinAtJunctions = false, JoinTouchingEnds = false });
         Assert.Equal(4, strokes.Count);
     }
 

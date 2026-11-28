@@ -122,6 +122,8 @@
               <TextBlock Text="Snap ends within (px)" VerticalAlignment="Center" />
               <NumericUpDown Grid.Column="1" Value="{Binding SnapEndsDistance}" Minimum="0.5" Maximum="100" Increment="0.5" FormatString="0.#" />
             </Grid>
+            <CheckBox Content="Join lines that touch into single cuts" IsChecked="{Binding JoinTouchingEnds}" Margin="0,4,0,0"
+                      ToolTip.Tip="Last step of tracing: wherever line ends touch, the lines are joined into one cut, each with the line that carries on most smoothly (the same as the Join all at ends button). Unlike Max bend it joins everything that touches, even round sharp corners, so the cutter makes fewer, longer cuts" />
           </StackPanel>
           <Grid ColumnDefinitions="*,Auto" Margin="0,4" Background="Transparent" ToolTip.Tip="Cut lines shorter than this are left out">
             <TextBlock Text="Drop paths under (px)" VerticalAlignment="Center" />

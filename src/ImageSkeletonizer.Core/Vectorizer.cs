@@ -29,6 +29,12 @@ public sealed record VectorOptions
     /// </summary>
     public double SnapEndsDistance { get; init; } = 3;
 
+    /// <summary>
+    /// After tracing (and snapping), lines whose ends touch are joined into single cuts, smoothest continuation
+    /// first, like the Join all at ends button. Ignores Max bend: it joins everything that touches.
+    /// </summary>
+    public bool JoinTouchingEnds { get; init; } = true;
+
     /// <summary>Max deviation from straight (degrees) for joining through a junction.</summary>
     public double JoinMaxTurnDegrees { get; init; } = 45;
 
@@ -108,6 +114,7 @@ public static class Vectorizer
         }
 
         if (o.SnapEndsDistance > 0) EndSnapper.Apply(result, o.SnapEndsDistance);
+        if (o.JoinTouchingEnds) EndSnapper.JoinAllAtEnds(result);
         if (o.OptimizeOrder) result = OrderPaths(result);
         return result;
     }

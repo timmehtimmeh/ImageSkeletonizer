@@ -821,6 +821,21 @@ public class EndSnapTests
     }
 
     [Fact]
+    public void TracingJoinsTouchingLinesWhenEnabled()
+    {
+        // A T traced with Max bend 0: three separate lines unless touching ends are joined afterwards.
+        int w = 80, h = 60;
+        var skel = new byte[w * h];
+        for (int x = 5; x < 75; x++) skel[10 * w + x] = 1;
+        for (int y = 11; y < 55; y++) skel[y * w + 40] = 1;
+        var o = new VectorOptions { Smooth = false, JoinMaxTurnDegrees = 0, SnapEndsDistance = 0 };
+        Assert.Equal(3, Vectorizer.Vectorize(skel, w, h, o with { JoinTouchingEnds = false }).Count);
+        var joined = Vectorizer.Vectorize(skel, w, h, o);
+        Assert.Equal(2, joined.Count);
+        Assert.Contains(joined, p => Math.Abs(p.Start.Y - p.End.Y) < 1 && Math.Abs(p.Start.X - p.End.X) > 60); // the bar, straight through
+    }
+
+    [Fact]
     public void TracingSnapsEndsWhenEnabled()
     {
         // A T where the stem stops 2 px short of the bar.

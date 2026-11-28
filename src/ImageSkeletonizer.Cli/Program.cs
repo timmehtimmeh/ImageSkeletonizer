@@ -17,6 +17,7 @@ if (args.Length == 0 || args[0] is "-h" or "--help")
     Console.WriteLine("  --no-smooth          output the raw traced pixel paths (straight segments)");
     Console.WriteLine("  --outline            cut around the edges of the ink instead of along the middle of each line");
     Console.WriteLine("  --no-join            don't join strokes through junctions");
+    Console.WriteLine("  --no-join-ends       don't join lines whose ends touch into single cuts after tracing");
     Console.WriteLine("  --snap-ends <px>     move loose ends within this distance onto the nearest line (default 3, 0 = off)");
     Console.WriteLine("  --suggest-at <x,y>   also add the line the app would suggest near this pixel");
     Console.WriteLine("  --fill-holes <px²>   fill gaps inside strokes smaller than this (default 12)");
@@ -44,6 +45,7 @@ for (int i = 1; i < args.Length; i++)
         case "--no-join": vo = vo with { JoinAtJunctions = false }; break;
         case "--outline": vo = vo with { TraceOutlines = true }; break;
         case "--snap-ends": vo = vo with { SnapEndsDistance = Next() }; break;
+        case "--no-join-ends": vo = vo with { JoinTouchingEnds = false }; break;
         case "--fit": vo = vo with { FitTolerance = Next() }; break;
         case "--fill-holes": ro = ro with { FillHolesArea = (int)Next() }; break;
         case "--no-dots": vo = vo with { DotsAsCircles = false }; break;

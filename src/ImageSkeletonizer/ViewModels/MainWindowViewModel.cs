@@ -651,6 +651,8 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
     /// <summary>Call just before the preview changes <see cref="Paths"/>; records an undo point.</summary>
     public void BeginEdit(string description) => PushUndo(description);
 
+    public void ReportUpdateCancelled() => Status = "Update cancelled – your work is still open. Check again from Help when you're ready.";
+
     public void ReportSnap(int moved, int removed) => Status = moved switch
     {
         0 => $"No loose ends within {SnapEndsDistance:0.#} px of another line.",

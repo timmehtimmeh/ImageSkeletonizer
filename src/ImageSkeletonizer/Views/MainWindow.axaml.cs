@@ -1,3 +1,5 @@
+using ImageSkeletonizer.Services;
+using Avalonia.Threading;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -22,6 +24,7 @@ public partial class MainWindow : Window
 
         // The preview edits the view model's paths in place; record undo steps around each edit.
         Preview.EditStarting += (_, description) => Vm?.BeginEdit(description);
+        Opened += (_, _) => StartUpdateChecks();
         // Hovering "Snap ends" previews the moves on the drawing.
         SnapEndsButton.PointerEntered += (_, _) => { if (Vm is { } vm) Preview.ShowSnapPreview(vm.SnapEndsDistance); };
         SnapEndsButton.PointerExited += (_, _) => Preview.ClearSnapPreview();
@@ -221,8 +224,16 @@ public partial class MainWindow : Window
             try
             {
                 var choice = await UnsavedChangesDialog.AskAsync(this, vm.ProjectPath != null ? Path.GetFileName(vm.ProjectPath) : vm.SuggestedProjectName);
-                if (choice == UnsavedChoice.Cancel) return;
-                if (choice == UnsavedChoice.Save && !await SaveProjectAsync(saveAs: false)) return; // save cancelled or failed: stay open
+                if (choice == UnsavedChoice.Cancel || (choice == UnsavedChoice.Save && !await SaveProjectAsync(saveAs: false)))
+                {
+                    // Staying open (save cancelled or failed): an update waiting for the app to close is called off.
+                    if (_installOnClose != null)
+                    {
+                        _installOnClose = null;
+                        vm.ReportUpdateCancelled();
+                    }
+                    return;
+                }
                 _closeConfirmed = true;
             }
             finally
@@ -396,6 +407,93 @@ public partial class MainWindow : Window
 
     private void OnFitClick(object? sender, RoutedEventArgs e) => Preview.FitToView();
 
+    // ------------------------------------------------------------------ updates
+
+    private Action? _installOnClose;
+    private DispatcherTimer? _updateTimer;
+    private bool _updateDialogOpen;
+    private string? _laterVersion; // "Later" for this version: don't ask again until the next start
+
+    /// <summary>Checks shortly after start-up, then every few hours, while the user wants that.</summary>
+    private void StartUpdateChecks()
+    {
+        _updateTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(8) };
+        _updateTimer.Tick += async (_, _) =>
+        {
+            _updateTimer.Interval = TimeSpan.FromHours(6);
+            if (Vm?.Settings.CheckForUpdates == true) await CheckForUpdatesAsync(manual: false);
+        };
+        _updateTimer.Start();
+    }
+
+    /// <summary>
+    /// Asks GitHub for a newer release and offers it. Automatic checks stay silent unless there is something to offer
+    /// (and skip versions the user skipped or put off); a manual check always reports back.
+    /// </summary>
+    public async Task CheckForUpdatesAsync(bool manual)
+    {
+        if (Vm is not { } vm || _updateDialogOpen) return;
+        var result = await UpdateService.CheckAsync();
+        var settings = vm.Settings;
+        Window owner = manual && _help is { IsVisible: true } ? _help : this;
+
+        if (result.Status != UpdateCheckStatus.Available)
+        {
+            if (!manual) return;
+            var (headline, detail) = result.Status switch
+            {
+                UpdateCheckStatus.UpToDate => ("You're up to date",
+                    $"Image Skeletonizer {Updates.CurrentVersion.ToString(3)} is the latest version."),
+                UpdateCheckStatus.NotPublished => ("No releases to check",
+                    "GitHub didn't list any releases for Image Skeletonizer. Either none have been published yet, or the " +
+                    "repository is private, which hides its releases from the app."),
+                _ => ("Couldn't check for updates", $"{result.Error}. Check your internet connection and try again later."),
+            };
+            await ShowUpdateDialog(() => UpdateWindow.ShowMessageAsync(owner, settings, headline, detail));
+            return;
+        }
+
+        var latest = result.Latest!.Version.ToString(3);
+        if (!manual && (latest == settings.SkippedUpdateVersion || latest == _laterVersion)) return;
+
+        (UpdateChoice Choice, Action? Install) answer = default;
+        await ShowUpdateDialog(async () => answer = await UpdateWindow.OfferAsync(owner, settings, result));
+        switch (answer.Choice)
+        {
+            case UpdateChoice.Skip:
+                settings.SkippedUpdateVersion = latest;
+                settings.Save();
+                break;
+            case UpdateChoice.Later:
+                _laterVersion = latest;
+                break;
+            case UpdateChoice.Install when answer.Install != null:
+                // Close normally (asking to save first); the installer starts once the window has closed.
+                _installOnClose = answer.Install;
+                _help?.Close();
+                Close();
+                break;
+        }
+    }
+
+    private async Task ShowUpdateDialog(Func<Task> show)
+    {
+        _updateDialogOpen = true;
+        try { await show(); }
+        finally { _updateDialogOpen = false; }
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        base.OnClosed(e);
+        _updateTimer?.Stop();
+        if (_installOnClose is { } install)
+        {
+            try { install(); }
+            catch (Exception ex) { System.Diagnostics.Trace.WriteLine($"Could not start the update: {ex.Message}"); }
+        }
+    }
+
     private HelpWindow? _help;
 
     private void OnHelpClick(object? sender, RoutedEventArgs e) => ShowHelp();
@@ -409,6 +507,7 @@ public partial class MainWindow : Window
             return;
         }
         _help = new HelpWindow();
+        _help.CheckForUpdatesRequested += async (_, _) => await CheckForUpdatesAsync(manual: true);
         _help.Closed += (_, _) => _help = null;
         _help.Show(this);
     }

@@ -1,0 +1,71 @@
+# Changelog
+
+Each `## <version>` section becomes the notes of that version's GitHub release
+(`installers/publish-release.sh`), and the app shows them when it offers an update.
+
+## 1.15.0
+- **Update check**: shortly after it starts and every 6 hours, the app looks for a newer release on GitHub. If there
+  is one, it shows what changed in every version since yours and offers to **Update now** (downloads the installer,
+  closes the app – asking to save first – and installs it), open the release page, skip that version, or ask later.
+- **Help → Check for updates** checks on demand; the update window has the switch for automatic checks.
+- On Windows the setup upgrades the installed app in place; on a Mac the new app replaces the old one and starts.
+
+## 1.14.1
+- **Snap ends** now also closes gaps between two junctions, such as the two forks a thick crossing leaves behind.
+  Line ends that meet at one point count as a single loose end while they only touch each other, and move together
+  onto the nearest line or junction, so the lines stay connected.
+- Short pieces that would then only double another line (and be cut twice) are removed. The hover preview marks
+  them with a red ✕ and counts them.
+
+## 1.14.0
+- New **Snap loose ends onto nearby lines** setting (on, 3 px): after every trace, a line end within the distance of
+  another line moves onto the closest line, so cuts meet exactly. Ends that meet another line's end join it into one
+  cut; an end meeting its own line's other end closes it. Cut-out dots are never snapped to.
+- New **Snap ends** button for edited lines. Hover over it to see which ends would move and where.
+- Clearer names for two tracing settings: **…or shorter than × half line width** and **Merge forks closer than ×
+  half line width**, with a note giving the value in pixels for the open drawing.
+- More precise "nearest point on a line" for all line-editing tools.
+- Command line: `--snap-ends <px>`.
+
+## 1.13.0
+- Runs on .NET 10 (the current long-term-support .NET; .NET 8 support ended in November 2026).
+
+## 1.12.0
+- Installers: a Windows setup (per user, no administrator rights, Start menu shortcut, uninstaller) and macOS apps
+  for Apple silicon and Intel Macs.
+- On macOS, double-clicking a project in Finder opens it in the app.
+
+## 1.11.1
+- The help window shows keys as keycaps.
+
+## 1.11.0
+- Project files (`.isk`) show a preview of their drawing in Windows Explorer, macOS Finder and Linux file managers.
+- The help window has a tab for each topic, searchable across all of them.
+
+## 1.10.0
+- Drawn lines join an existing line when they start or end on it.
+- Help window explaining every option, the Shift behaviour and shortcuts (F1).
+- The hint text under the edit toolbar wraps instead of being cut off.
+
+## 1.9.0
+- Dropping a line's end on the middle of another line attaches it there; with Shift held it splits that line and
+  continues along it as one cut.
+
+## 1.8.0
+- Lines you added survive a re-trace, and the app asks before a settings change replaces your edits.
+- Lines whose ends meet are joined into one cut; dragging an end onto another end joins them.
+- Tooltips on every setting.
+
+## 1.7.1
+- Asks whether to save unsaved changes when closing.
+
+## 1.7.0
+- Projects (`.isk`): save the image, the settings and all your edited lines in one file and carry on later.
+
+## 1.0 – 1.6
+- Converts line drawings (PNG, JPG, GIF, WebP, BMP) into single-line SVG cut paths: every drawn line becomes one
+  path down its middle, with optional smoothing.
+- Filled dots (eyes, nostrils) are cut around their outline.
+- Node editing with Bézier handles, undo and redo, a draw tool, and suggested lines for parts of the drawing that
+  have no cut yet.
+- Settings are stored in exported SVGs and can be loaded from them; the last used settings are remembered.

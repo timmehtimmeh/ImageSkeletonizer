@@ -14,9 +14,22 @@ namespace ImageSkeletonizer.Views;
 /// </summary>
 public partial class HelpWindow : Window
 {
+    /// <summary>The "Check for updates" button was clicked (the main window does the checking).</summary>
+    public event EventHandler? CheckForUpdatesRequested;
+
     public HelpWindow()
     {
         InitializeComponent();
+        VersionText.Text = $"Version {ImageSkeletonizer.Core.Updates.CurrentVersion.ToString(3)}";
+        CheckUpdatesButton.Click += async (_, _) =>
+        {
+            CheckUpdatesButton.IsEnabled = false;
+            CheckUpdatesButton.Content = "Checking…";
+            CheckForUpdatesRequested?.Invoke(this, EventArgs.Empty);
+            await Task.Delay(1500); // the main window shows the answer; avoid double clicks meanwhile
+            CheckUpdatesButton.Content = "Check for updates";
+            CheckUpdatesButton.IsEnabled = true;
+        };
         BuildTabs();
         SearchBox.TextChanged += (_, _) => Filter(SearchBox.Text);
         KeyDown += (_, e) =>

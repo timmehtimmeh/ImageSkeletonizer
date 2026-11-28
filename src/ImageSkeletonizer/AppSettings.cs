@@ -37,6 +37,12 @@ public sealed class AppSettings
     /// </summary>
     public bool IntegrateWithFileManager { get; set; } = true;
 
+    /// <summary>Look for a newer release on GitHub at start-up and every few hours.</summary>
+    public bool CheckForUpdates { get; set; } = true;
+
+    /// <summary>A release the user chose to skip: not offered again (a newer one still is).</summary>
+    public string? SkippedUpdateVersion { get; set; }
+
     // Window
     public double? WindowWidth { get; set; }
     public double? WindowHeight { get; set; }

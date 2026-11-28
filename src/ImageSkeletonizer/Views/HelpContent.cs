@@ -49,6 +49,16 @@ public static class HelpContent
             new("Remembered settings", "Your settings, the display options, the window size and position and the last folder are remembered between sessions automatically (settings.json in %APPDATA%\\ImageSkeletonizer on Windows, ~/.config/ImageSkeletonizer on Linux and macOS). Delete that file to start fresh."),
         }),
 
+        new("Updates", "Image Skeletonizer can look for new versions on GitHub (timmehtimmeh/ImageSkeletonizer → Releases).", new List<Entry>
+        {
+            new("Automatic check", "About 8 seconds after the app starts, and every 6 hours while it runs, it asks GitHub whether there's a newer release. If there isn't (or it can't reach GitHub), you won't hear about it."),
+            new("The update window", "Shows what changed in every version since yours, newest first. Update now downloads the installer, closes the app (asking to save your work first) and installs the new version: on Windows the setup upgrades the installed app in place, on a Mac the new app replaces the old one and starts. On Linux, Download page opens the release in your browser."),
+            new("Skip this version / Later", "Skip this version: that version isn't offered again (a newer one still is). Later: asked again next time the app starts."),
+            new("Check for updates", "The button at the top of this help window checks right away and tells you the result, including for a version you skipped."),
+            new("Turning it off", "Untick Check for updates automatically in the update window (it appears with the result of Check for updates)."),
+            new("Private repository", "GitHub hides the releases of a private repository from the app, so while the repository is private the check finds nothing."),
+        }),
+
         new("Thumbnails & file icons", "Project files show a preview of their drawing in the file manager. This is set up for your user account only; no administrator rights are needed.", new List<Entry>
         {
             new("Windows", "When the app starts it registers .isk files for your account: Explorer shows the drawing as the file's thumbnail (Medium icons or larger), and double-clicking a project opens it in Image Skeletonizer. A small thumbnail helper is kept in %LOCALAPPDATA%\\ImageSkeletonizer. Works with 64-bit Intel/AMD Windows."),

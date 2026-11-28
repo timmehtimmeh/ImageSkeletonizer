@@ -1,0 +1,43 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="ImageSkeletonizer.Views.UpdateWindow"
+        Title="Image Skeletonizer – Update"
+        Icon="/Assets/icon.ico"
+        Width="680" SizeToContent="Height" MaxHeight="720"
+        CanResize="False" ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner">
+  <DockPanel Margin="22,20,22,18">
+    <StackPanel DockPanel.Dock="Top" Spacing="6">
+      <TextBlock Name="Headline" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" Text="An update is available" />
+      <TextBlock Name="Detail" TextWrapping="Wrap" Opacity="0.8" />
+    </StackPanel>
+
+    <StackPanel DockPanel.Dock="Bottom" Spacing="10" Margin="0,14,0,0">
+      <StackPanel Name="ProgressPanel" Spacing="4" IsVisible="False">
+        <ProgressBar Name="Progress" Minimum="0" Maximum="1" Height="8" />
+        <TextBlock Name="ProgressText" FontSize="12" Opacity="0.75" />
+      </StackPanel>
+      <DockPanel>
+        <CheckBox Name="AutoCheck" DockPanel.Dock="Left" Content="Check for updates automatically" VerticalAlignment="Center"
+                  ToolTip.Tip="Look for a new version when the app starts and every few hours while it runs" />
+        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+          <Button Name="LaterButton" Content="Later" MinWidth="80" HorizontalContentAlignment="Center" IsCancel="True"
+                  ToolTip.Tip="Ask again next time the app starts" />
+          <Button Name="SkipButton" Content="Skip this version" HorizontalContentAlignment="Center"
+                  ToolTip.Tip="Don't offer this version again (a newer one still will be)" />
+          <Button Name="PageButton" Content="Release page" HorizontalContentAlignment="Center"
+                  ToolTip.Tip="Open the release on GitHub in your browser" />
+          <Button Name="InstallButton" Content="Update now" Classes="accent" MinWidth="110" HorizontalContentAlignment="Center" IsDefault="True"
+                  ToolTip.Tip="Download the new version, close the app (asking to save first) and install it" />
+        </StackPanel>
+      </DockPanel>
+    </StackPanel>
+
+    <Border Name="NotesBorder" Margin="0,14,0,0" Padding="14,6,14,10" CornerRadius="6"
+            Background="{DynamicResource SystemControlBackgroundBaseLowBrush}">
+      <ScrollViewer MaxHeight="380" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Name="Notes" Spacing="3" />
+      </ScrollViewer>
+    </Border>
+  </DockPanel>
+</Window>

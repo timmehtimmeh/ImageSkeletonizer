@@ -777,3 +777,73 @@ public class EndSnapTests
         Assert.True(Math.Abs(top.Y - 10.5) < 1e-6, $"stem top at {top}");
     }
 }
+
+public class UpdateTests
+{
+    private const string Json = """
+    [
+      {"tag_name":"v1.16.0","name":"ImageSkeletonizer 1.16.0","draft":false,"prerelease":false,"published_at":"2026-12-10T10:00:00Z",
+       "html_url":"https://github.com/timmehtimmeh/ImageSkeletonizer/releases/tag/v1.16.0","body":"- Newest thing\r\n- **Bold** item",
+       "assets":[{"name":"ImageSkeletonizer-1.16.0-Windows-Setup.exe","browser_download_url":"https://example/w.exe","size":100},
+                 {"name":"ImageSkeletonizer-1.16.0-macOS-AppleSilicon.zip","browser_download_url":"https://example/a.zip","size":200},
+                 {"name":"ImageSkeletonizer-1.16.0-macOS-Intel.zip","browser_download_url":"https://example/i.zip","size":300}]},
+      {"tag_name":"v1.17.0-beta","draft":false,"prerelease":true,"body":"beta"},
+      {"tag_name":"v1.18.0","draft":true,"prerelease":false,"body":"draft"},
+      {"tag_name":"nightly","draft":false,"prerelease":false,"body":"not a version"},
+      {"tag_name":"v1.15.2","name":"","draft":false,"prerelease":false,"published_at":"2026-12-01T10:00:00Z","body":"- Middle fix","assets":[]},
+      {"tag_name":"v1.15.0","draft":false,"prerelease":false,"body":"- Current"},
+      {"tag_name":"v1.14.1","draft":false,"prerelease":false,"body":"- Older"}
+    ]
+    """;
+
+    [Theory]
+    [InlineData("v1.14.1", 1, 14, 1)]
+    [InlineData("1.15", 1, 15, 0)]
+    [InlineData("V2.0.0-beta", 2, 0, 0)]
+    [InlineData("1.14.1+abc123", 1, 14, 1)]
+    public void ParsesVersionTags(string tag, int major, int minor, int patch)
+    {
+        Assert.True(Updates.TryParseVersion(tag, out var v));
+        Assert.Equal(new Version(major, minor, patch), v);
+    }
+
+    [Theory]
+    [InlineData("nightly")]
+    [InlineData("")]
+    [InlineData("v1.x")]
+    public void RejectsNonVersionTags(string tag) => Assert.False(Updates.TryParseVersion(tag, out _));
+
+    [Fact]
+    public void ReadsReleasesSkippingDraftsPrereleasesAndOddTags()
+    {
+        var r = Updates.ParseReleases(Json);
+        Assert.Equal(new[] { "1.16.0", "1.15.2", "1.15.0", "1.14.1" }, r.Select(x => x.Version.ToString(3)));
+        Assert.Equal("v1.15.2", r[1].Name); // empty name falls back to the tag
+        Assert.Equal("- Newest thing\n- **Bold** item", r[0].Notes);
+        Assert.Equal(3, r[0].Assets.Count);
+    }
+
+    [Fact]
+    public void ChangelogListsEveryNewerVersionNewestFirst()
+    {
+        var newer = Updates.NewerThan(Updates.ParseReleases(Json), new Version(1, 15, 0));
+        Assert.Equal(new[] { "1.16.0", "1.15.2" }, newer.Select(x => x.Version.ToString(3)));
+        var log = Updates.Changelog(newer);
+        Assert.StartsWith("## 1.16.0 (10 Dec 2026)\n- Newest thing", log);
+        Assert.Contains("## 1.15.2 (1 Dec 2026)\n- Middle fix", log);
+        Assert.DoesNotContain("Current", log);
+        Assert.Empty(Updates.NewerThan(Updates.ParseReleases(Json), new Version(1, 16, 0)));
+    }
+
+    [Fact]
+    public void PicksTheInstallerForThisComputer()
+    {
+        var latest = Updates.ParseReleases(Json)[0];
+        Assert.EndsWith("Windows-Setup.exe", Updates.PickAsset(latest, true, false, System.Runtime.InteropServices.Architecture.X64)!.Name);
+        Assert.EndsWith("Windows-Setup.exe", Updates.PickAsset(latest, true, false, System.Runtime.InteropServices.Architecture.Arm64)!.Name);
+        Assert.EndsWith("AppleSilicon.zip", Updates.PickAsset(latest, false, true, System.Runtime.InteropServices.Architecture.Arm64)!.Name);
+        Assert.EndsWith("Intel.zip", Updates.PickAsset(latest, false, true, System.Runtime.InteropServices.Architecture.X64)!.Name);
+        Assert.Null(Updates.PickAsset(latest, false, false, System.Runtime.InteropServices.Architecture.X64)); // Linux
+        Assert.Null(Updates.PickAsset(Updates.ParseReleases(Json)[1], true, false, System.Runtime.InteropServices.Architecture.X64)); // no assets
+    }
+}

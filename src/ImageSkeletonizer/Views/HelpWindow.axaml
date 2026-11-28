@@ -16,6 +16,11 @@
     <Border DockPanel.Dock="Top" Padding="16,12" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
       <DockPanel>
         <TextBlock DockPanel.Dock="Left" Text="Help" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,16,0" />
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="10" Margin="16,0,0,0" VerticalAlignment="Center">
+          <TextBlock Name="VersionText" VerticalAlignment="Center" Opacity="0.65" FontSize="12" />
+          <Button Name="CheckUpdatesButton" Content="Check for updates"
+                  ToolTip.Tip="Look on GitHub for a newer version of Image Skeletonizer" />
+        </StackPanel>
         <TextBox Name="SearchBox" Watermark="Search all of the help (e.g. shift, dots, corner, export)…" />
       </DockPanel>
     </Border>

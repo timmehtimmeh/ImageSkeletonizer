@@ -79,9 +79,31 @@ Windows installer, and `zip`. It runs on Linux, macOS, WSL or Git Bash and write
 seals the app bundle with an ad-hoc signature (`codesign`), which Linux can't do; `installers/macos/make-dmg.sh`
 turns an existing `ImageSkeletonizer.app` into a `.dmg`.
 
+## Updates
+
+The app checks GitHub for a newer release about 8 seconds after it starts and every 6 hours. If there is one, it
+shows the release notes of every version since yours and offers **Update now** (downloads the installer, closes the
+app after asking to save, and installs it), the release page, **Skip this version** or **Later**. **Help → Check for
+updates** checks on demand; automatic checks can be switched off in the update window. The check reads
+`https://api.github.com/repos/timmehtimmeh/ImageSkeletonizer/releases`, which only works while the repository (or
+at least its releases) is public.
+
+### Publishing a release
+
+1. Add a `## <version>` section to `CHANGELOG.md` and set `<Version>` in `Directory.Build.props`.
+2. `installers/build-installers.sh` (builds the installers into `dist/`).
+3. `installers/publish-release.sh` (needs the [GitHub CLI](https://cli.github.com), signed in with `gh auth login`):
+   creates the `v<version>` tag and release, with that changelog section as the notes and the installers attached.
+   The update check looks for files ending in `-Windows-Setup.exe`, `-macOS-AppleSilicon.zip` and
+   `-macOS-Intel.zip`.
+
 ## Building and running
 
-Requires the [.NET 10 SDK](https://dotnet.microsoft.com/download) (pinned in `global.json`; .NET 10 is the current long-term-support release). The UI uses **Avalonia 11.3.x** (MIT licensed)
+Requires the [.NET 10 SDK](https://dotnet.microsoft.com/download) (on Windows: `winget install Microsoft.DotNet.SDK.10`);
+.NET 10 is the current long-term-support release. To work on it in an IDE, use **Visual Studio 2026** (version 18 or
+later; Visual Studio 2022 can't target .NET 10), JetBrains Rider or VS Code with the C# extension – or just the
+`dotnet` commands below from any terminal. An older SDK fails with *NETSDK1045: The current .NET SDK does not support
+targeting .NET 10.0*. The UI uses **Avalonia 11.3.x** (MIT licensed)
 with ReactiveUI.
 
 ```bash

@@ -22,6 +22,9 @@ public partial class MainWindow : Window
 
         // The preview edits the view model's paths in place; record undo steps around each edit.
         Preview.EditStarting += (_, description) => Vm?.BeginEdit(description);
+        // Hovering "Snap ends" previews the moves on the drawing.
+        SnapEndsButton.PointerEntered += (_, _) => { if (Vm is { } vm) Preview.ShowSnapPreview(vm.SnapEndsDistance); };
+        SnapEndsButton.PointerExited += (_, _) => Preview.ClearSnapPreview();
         Preview.EditCompleted += (_, _) => Vm?.EndEdit();
         Preview.SelectionChanged += (_, _) => UpdateEditButtons();
         DrawToggle.IsCheckedChanged += (_, _) =>
@@ -68,6 +71,15 @@ public partial class MainWindow : Window
     private void OnCornerNodeClick(object? sender, RoutedEventArgs e) { Preview.SetSelectedKind(NodeKind.Corner); Preview.Focus(); }
     private void OnDeleteNodeClick(object? sender, RoutedEventArgs e) { Preview.DeleteSelection(wholePath: false); Preview.Focus(); }
     private void OnDeletePathClick(object? sender, RoutedEventArgs e) { Preview.DeleteSelection(wholePath: true); Preview.Focus(); }
+
+    private void OnSnapEndsClick(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is not { } vm) return;
+        int n = Preview.SnapEnds(vm.SnapEndsDistance);
+        vm.ReportSnap(n);
+        // Still hovering: show what (if anything) is left to snap.
+        if (SnapEndsButton.IsPointerOver) Preview.ShowSnapPreview(vm.SnapEndsDistance);
+    }
 
     private void OnWindowKeyDown(object? sender, KeyEventArgs e)
     {

@@ -749,6 +749,80 @@ public sealed class PreviewCanvas : Control
         SelectionChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    // ------------------------------------------------------------------ snapping loose ends
+
+    private List<EndSnap>? _snapPreview;
+
+    /// <summary>Shows which loose ends <see cref="SnapEnds"/> would move, and where to. Returns how many.</summary>
+    public IReadOnlyList<EndSnap> ShowSnapPreview(double distance)
+    {
+        _snapPreview = Paths == null ? new List<EndSnap>() : EndSnapper.Find(Paths, distance);
+        InvalidateVisual();
+        return _snapPreview;
+    }
+
+    public void ClearSnapPreview()
+    {
+        if (_snapPreview == null) return;
+        _snapPreview = null;
+        InvalidateVisual();
+    }
+
+    /// <summary>Moves loose ends within <paramref name="distance"/> onto the nearest line (one undo step).</summary>
+    public int SnapEnds(double distance)
+    {
+        if (Paths == null) return 0;
+        var plan = EndSnapper.Find(Paths, distance);
+        if (plan.Count == 0) return 0;
+        StartEdit(plan.Count == 1 ? "Snap 1 line end" : $"Snap {plan.Count} line ends");
+        int moved = EndSnapper.Apply(Paths, distance).Count;
+        _selPath = null;
+        _selNode = -1;
+        _hover = default;
+        _cache.Clear();
+        _snapPreview = null;
+        InvalidateVisual();
+        RaiseEditCompleted();
+        SelectionChanged?.Invoke(this, EventArgs.Empty);
+        return moved;
+    }
+
+    private static readonly IBrush SnapFromBrush = new SolidColorBrush(Color.FromRgb(255, 120, 0));
+    private static readonly IBrush SnapAttachBrush = new SolidColorBrush(Color.FromRgb(200, 0, 200));
+    private static readonly IBrush SnapJoinBrush = new SolidColorBrush(Color.FromRgb(0, 170, 60));
+
+    private void DrawSnapPreview(DrawingContext ctx, double s)
+    {
+        if (_snapPreview == null) return;
+        var fromPen = new Pen(SnapFromBrush, 2 * s);
+        var moveGlow = new Pen(new SolidColorBrush(Color.FromArgb(90, 255, 120, 0)), 6 * s, lineCap: PenLineCap.Round);
+        foreach (var sn in _snapPreview)
+        {
+            var to = sn.Kind == EndSnapKind.Attach ? SnapAttachBrush : SnapJoinBrush;
+            ctx.DrawLine(moveGlow, P(sn.From), P(sn.To));
+            ctx.DrawLine(new Pen(to, 2 * s, lineCap: PenLineCap.Round), P(sn.From), P(sn.To));
+            ctx.DrawEllipse(null, fromPen, P(sn.From), 6 * s, 6 * s);           // where the end is now
+            ctx.DrawEllipse(to, new Pen(Brushes.White, 1 * s), P(sn.To), 3.5 * s, 3.5 * s); // where it goes
+        }
+    }
+
+    private void DrawSnapPreviewLabel(DrawingContext ctx)
+    {
+        if (_snapPreview == null) return;
+        int joins = _snapPreview.Count(x => x.Kind != EndSnapKind.Attach);
+        string msg = _snapPreview.Count == 0
+            ? "No loose ends are within the snap distance of another line"
+            : $"{_snapPreview.Count} loose end{(_snapPreview.Count == 1 ? "" : "s")} would move (orange rings) onto the nearest line"
+              + (joins > 0 ? $" · {joins} meet another end and join it (green)" : "") + " · click to apply";
+        var text = new FormattedText(msg, System.Globalization.CultureInfo.CurrentCulture,
+            FlowDirection.LeftToRight, Typeface.Default, 13, Brushes.White);
+        // Bottom left, clear of the button's tooltip.
+        var pos = new Point(12, Math.Max(10, Bounds.Height - text.Height - 12));
+        ctx.DrawRectangle(new SolidColorBrush(Color.FromArgb(225, 190, 80, 0)), null,
+            new Rect(pos.X - 6, pos.Y - 4, text.Width + 12, text.Height + 8), 4, 4);
+        ctx.DrawText(text, pos);
+    }
+
     private void DrawSuggestion(DrawingContext ctx, double s)
     {
         if (_suggestion == null) return;
@@ -1182,6 +1256,7 @@ public sealed class PreviewCanvas : Control
             if (_selPath != null && !DrawMode) DrawEditOverlay(context, _selPath, s);
             if (DrawMode) DrawDraftOverlay(context, s);
             DrawSuggestion(context, s);
+            DrawSnapPreview(context, s);
         }
         if (ShowPaths)
         {
@@ -1189,6 +1264,7 @@ public sealed class PreviewCanvas : Control
             DrawNodeSnapLabel(context);
             DrawDrawSnapLabel(context);
         }
+        DrawSnapPreviewLabel(context);
     }
 
     // ------------------------------------------------------------------ joining lines by dragging nodes

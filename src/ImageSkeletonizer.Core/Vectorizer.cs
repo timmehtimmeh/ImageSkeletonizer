@@ -17,6 +17,12 @@ public sealed record VectorOptions
     /// <summary>At junctions, continue through the straightest pair of branches so crossings stay one stroke.</summary>
     public bool JoinAtJunctions { get; init; } = true;
 
+    /// <summary>
+    /// Loose line ends closer than this (px) to another line are moved onto the closest line; ends that meet another
+    /// line's end are joined into one cut. 0 = off. See <see cref="EndSnapper"/>.
+    /// </summary>
+    public double SnapEndsDistance { get; init; } = 3;
+
     /// <summary>Max deviation from straight (degrees) for joining through a junction.</summary>
     public double JoinMaxTurnDegrees { get; init; } = 45;
 
@@ -68,6 +74,7 @@ public static class Vectorizer
         var dots = DotDetector.FindAndRemove(r, o.DotMaxElongation, skeleton);
         ct.ThrowIfCancellationRequested();
         var paths = Vectorize(skeleton, r.Width, r.Height, o with { OptimizeOrder = false }, r.Distance, ct);
+        // (Lines were already snapped to each other; dots are added afterwards so nothing is pulled onto them.)
         foreach (var d in dots)
             paths.Add(DotDetector.ToPath(d, o.DotsFollowOutline, o.DotSizePercent));
         return o.OptimizeOrder ? OrderPaths(paths) : paths;
@@ -93,6 +100,7 @@ public static class Vectorizer
             ct.ThrowIfCancellationRequested();
         }
 
+        if (o.SnapEndsDistance > 0) EndSnapper.Apply(result, o.SnapEndsDistance);
         if (o.OptimizeOrder) result = OrderPaths(result);
         return result;
     }

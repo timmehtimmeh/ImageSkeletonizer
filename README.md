@@ -115,9 +115,10 @@ dotnet test
 | Automatic threshold | Picks the ink/paper split with Otsu's method. Turn off to set it manually for faint pencil. |
 | Pre-blur | Softens ragged edges before thresholding. Keep at 0 for fine pen lines. |
 | Fill holes under | Pinholes inside a stroke smaller than this (px², default 12) are filled so they don't become loops. Lower it if the insides of small letters (*e*, *o*, *P*) get filled in. |
-| Prune branches under / × stroke width | Removes short side branches that end in a free end, either below a fixed length or relative to the local stroke width. |
-| Merge crossings within × width | Thick crossings thin into two nearby junctions; this treats them as one so lines continue straight through. |
+| Prune branches under / …or shorter than × half line width | Removes short side branches that end in a free end: shorter than a fixed length, or shorter than this number × half the line's width (on a 6 px wide line, 2.0 = 6 px). The second part scales with the line, so thick marker forks go without losing short branches on thin lines. |
+| Merge forks closer than × half line width | Where thick lines cross, thinning makes two forks a short way apart instead of one crossing. Forks closer than this number × half the line's width (at least 3 px) become one crossing, so lines continue straight through. The app shows what the factor means in pixels for the current drawing. |
 | Continue paths straight through crossings / Max bend | At a junction, branches that line up within this angle are joined into one path. |
+| Snap loose ends onto nearby lines / within (px) | After every trace, a line end within this distance of another line is moved onto the closest line so the cuts meet exactly; ends that meet another line's end join it into one cut. Default 3 px. The **Snap ends** button does the same to edited lines, and hovering it previews which ends move and where. |
 | Cut dots around their edge | Cut filled dots around their outline instead of losing them. |
 | Follow each dot's shape | On: the cut follows the dot's real outline. Off: a perfect circle of the same size. |
 | Dot if no longer than × width | How elongated a blob may be and still count as a dot (2.5 accepts round and slightly oval dots). Raise to catch longer ovals; lower if short dashes become circles. |

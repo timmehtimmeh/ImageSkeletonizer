@@ -651,3 +651,102 @@ public class PathOpsTests
         Assert.True(PathOps.SplitAndContinue(p, true, q, k).Joined.UserAdded);
     }
 }
+
+public class EndSnapTests
+{
+    private static BezierPath Line(params (double X, double Y)[] pts) =>
+        BezierPath.FromPolyline(pts.Select(p => new Vec2(p.X, p.Y)).ToList(), false);
+
+    [Fact]
+    public void EndShortOfALineIsMovedOntoIt()
+    {
+        var paths = new List<BezierPath> { Line((0, 0), (100, 0)), Line((50, 2.5), (50, 50)) };
+        var moves = EndSnapper.Apply(paths, 3);
+        Assert.Single(moves);
+        Assert.Equal(EndSnapKind.Attach, moves[0].Kind);
+        Assert.Equal(2, paths.Count); // separate cuts
+        Assert.True(Vec2.Distance(paths[1].Start, new Vec2(50, 0)) < 1e-6);
+    }
+
+    [Fact]
+    public void EndGoesToTheClosestOfSeveralLines()
+    {
+        // A short line between two long ones: 2 px from the first, 2.5 px from the second.
+        var paths = new List<BezierPath> { Line((0, 0), (200, 0)), Line((0, 4.5), (200, 4.5)), Line((50, 2), (150, 2)) };
+        Assert.Equal(2, EndSnapper.Apply(paths, 3).Count);
+        Assert.Equal(3, paths.Count);
+        Assert.True(Vec2.Distance(paths[2].Start, new Vec2(50, 0)) < 1e-6);
+        Assert.True(Vec2.Distance(paths[2].End, new Vec2(150, 0)) < 1e-6);
+    }
+
+    [Fact]
+    public void EndsOutOfReachAreLeftAlone()
+    {
+        var paths = new List<BezierPath> { Line((0, 0), (100, 0)), Line((50, 3.5), (50, 50)) };
+        Assert.Empty(EndSnapper.Apply(paths, 3));
+        Assert.Equal(new Vec2(50, 3.5), paths[1].Start);
+    }
+
+    [Fact]
+    public void EndsThatMeetAreJoinedIntoOneCut()
+    {
+        var paths = new List<BezierPath> { Line((0, 0), (100, 0)), Line((102, 0), (200, 50)) };
+        var moves = EndSnapper.Apply(paths, 3);
+        Assert.Equal(EndSnapKind.Join, Assert.Single(moves).Kind);
+        var joined = Assert.Single(paths);
+        Assert.False(joined.Closed);
+        Assert.Equal(3, joined.Nodes.Count);
+        Assert.Equal(new Vec2(0, 0), joined.Start);
+        Assert.Equal(new Vec2(200, 50), joined.End);
+    }
+
+    [Fact]
+    public void NearlyClosedShapeIsClosed()
+    {
+        var paths = new List<BezierPath> { Line((0, 0), (40, 0), (40, 40), (0, 40), (0, 2)) };
+        Assert.Equal(EndSnapKind.Close, Assert.Single(EndSnapper.Apply(paths, 3)).Kind);
+        Assert.True(paths[0].Closed);
+        Assert.Equal(4, paths[0].Nodes.Count);
+    }
+
+    [Fact]
+    public void LinesAreNotPulledOntoCutOutDots()
+    {
+        var dot = DotDetector.Circle(new Vec2(50, 10), 3);
+        var paths = new List<BezierPath> { dot, Line((50, 6), (50, -40)) };
+        Assert.Empty(EndSnapper.Apply(paths, 3));
+    }
+
+    [Fact]
+    public void PreviewMatchesApplyAndLeavesNothingToDo()
+    {
+        var paths = new List<BezierPath>
+        {
+            Line((0, 0), (100, 0)), Line((20, 2), (20, 40)), Line((60, -1.5), (60, -40)), Line((101.5, 0.5), (160, 30)),
+            Line((30, 42), (100, 42)), Line((20, 41), (25, 80)),
+        };
+        var before = paths.Select(p => p.Clone()).ToList();
+        var preview = EndSnapper.Find(paths, 3);
+        Assert.Equal(BezierPath.Fingerprint(before), BezierPath.Fingerprint(paths)); // Find changes nothing
+        var applied = EndSnapper.Apply(paths, 3);
+        Assert.Equal(preview, applied);
+        Assert.NotEmpty(applied);
+        Assert.Empty(EndSnapper.Find(paths, 3));
+    }
+
+    [Fact]
+    public void TracingSnapsEndsWhenEnabled()
+    {
+        // A T where the stem stops 2 px short of the bar.
+        int w = 80, h = 60;
+        var skel = new byte[w * h];
+        for (int x = 5; x < 75; x++) skel[10 * w + x] = 1;
+        for (int y = 13; y < 55; y++) skel[y * w + 40] = 1;
+        var off = Vectorizer.Vectorize(skel, w, h, new VectorOptions { Smooth = false, SnapEndsDistance = 0 });
+        var on = Vectorizer.Vectorize(skel, w, h, new VectorOptions { Smooth = false, SnapEndsDistance = 3 });
+        Assert.Equal(2, off.Count);
+        var stem = on.Single(p => Math.Abs(p.Start.X - p.End.X) < 1);
+        var top = stem.Start.Y < stem.End.Y ? stem.Start : stem.End;
+        Assert.True(Math.Abs(top.Y - 10.5) < 1e-6, $"stem top at {top}");
+    }
+}

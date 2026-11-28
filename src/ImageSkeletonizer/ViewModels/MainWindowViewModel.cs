@@ -144,7 +144,17 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
 
         // Any option change triggers a (debounced) re-trace.
         Changed.Where(e => e.PropertyName is { } n && OptionNames.Contains(n))
+               // The snap distance only affects tracing while automatic snapping is on (it's also the button's distance).
+               .Where(e => e.PropertyName != nameof(SnapEndsDistance) || SnapEnds)
                .Subscribe(_ => OnOptionChanged());
+
+        // Plain-language explanations of the "× line width" settings, in pixels for the current drawing.
+        this.WhenAnyValue(x => x.SpurWidthFactor, x => x.MergeJunctionFactor, x => x.TypicalLineWidth)
+            .Subscribe(_ =>
+            {
+                this.RaisePropertyChanged(nameof(SpurWidthHint));
+                this.RaisePropertyChanged(nameof(MergeJunctionHint));
+            });
 
         // Remember settings: save shortly after the last change.
         _autoSave = Changed.Where(e => e.PropertyName is { } n && (OptionNames.Contains(n) || PersistedViewNames.Contains(n)))
@@ -180,6 +190,7 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
         nameof(JoinAtJunctions), nameof(JoinMaxTurnDegrees), nameof(Smooth), nameof(SmoothPasses),
         nameof(SimplifyTolerance), nameof(FitTolerance), nameof(CornerAngle), nameof(OptimizeOrder), nameof(MinStrokeLength),
         nameof(DotsAsCircles), nameof(DotMaxElongation), nameof(DotSizePercent), nameof(DotsFollowOutline),
+        nameof(SnapEnds), nameof(SnapEndsDistance),
     };
 
     public ReactiveCommand<Unit, Unit> ResetDefaultsCommand { get; }
@@ -295,6 +306,36 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
 
     private double _spurWidthFactor = 2.0;
     public double SpurWidthFactor { get => _spurWidthFactor; set => this.RaiseAndSetIfChanged(ref _spurWidthFactor, value); }
+
+    private bool _snapEnds = true;
+    /// <summary>Move loose ends onto nearby lines automatically after every trace.</summary>
+    public bool SnapEnds { get => _snapEnds; set => this.RaiseAndSetIfChanged(ref _snapEnds, value); }
+
+    private double _snapEndsDistance = 3;
+    /// <summary>How close (px) a loose end must be to another line to be snapped onto it (automatically and by the button).</summary>
+    public double SnapEndsDistance { get => _snapEndsDistance; set => this.RaiseAndSetIfChanged(ref _snapEndsDistance, value); }
+
+    private double? _typicalLineWidth;
+    /// <summary>Typical width (px) of the drawn lines in the current image, for the settings explanations.</summary>
+    public double? TypicalLineWidth { get => _typicalLineWidth; private set => this.RaiseAndSetIfChanged(ref _typicalLineWidth, value); }
+
+    // The two factors below multiply the line's half-width (its radius) where the branch or crossing is.
+    public string SpurWidthHint => WidthHint(
+        "Removes the little forks that thinning leaves at line ends and corners. A fork is removed if it is shorter " +
+        "than the px value above, or shorter than this number × half the line's width",
+        SpurWidthFactor, "removes forks up to");
+
+    public string MergeJunctionHint => WidthHint(
+        "Where two thick lines cross, thinning makes two forks a short way apart instead of one crossing. Forks " +
+        "closer together than this number × half the line's width are treated as one crossing (never less than 3 px)",
+        MergeJunctionFactor, "merges forks up to");
+
+    private string WidthHint(string what, double factor, string verb)
+    {
+        if (TypicalLineWidth is not { } w || factor <= 0) return what + ". 0 = off.";
+        double px = factor * w / 2;
+        return $"{what}. This drawing's lines are about {w:0.#} px wide, so {factor:0.##} {verb} {px:0.#} px.";
+    }
 
     private double _mergeJunctionFactor = 2.0;
     public double MergeJunctionFactor { get => _mergeJunctionFactor; set => this.RaiseAndSetIfChanged(ref _mergeJunctionFactor, value); }
@@ -610,6 +651,13 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
     /// <summary>Call just before the preview changes <see cref="Paths"/>; records an undo point.</summary>
     public void BeginEdit(string description) => PushUndo(description);
 
+    public void ReportSnap(int moved) => Status = moved switch
+    {
+        0 => $"No loose ends within {SnapEndsDistance:0.#} px of another line.",
+        1 => "Snapped 1 line end onto the nearest line (Ctrl+Z undoes it).",
+        _ => $"Snapped {moved} line ends onto the nearest lines (Ctrl+Z undoes it).",
+    };
+
     /// <summary>Call after the preview has changed <see cref="Paths"/>.</summary>
     public void EndEdit()
     {
@@ -709,6 +757,20 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
         FitTolerance = v.FitTolerance; CornerAngle = v.CornerAngle; SimplifyTolerance = v.SimplifyTolerance;
         DotsAsCircles = v.DotsAsCircles; DotMaxElongation = v.DotMaxElongation; DotSizePercent = v.DotSizePercent;
         DotsFollowOutline = v.DotsFollowOutline;
+        SnapEnds = v.SnapEndsDistance > 0;
+        if (v.SnapEndsDistance > 0) SnapEndsDistance = v.SnapEndsDistance;
+    }
+
+    /// <summary>Typical drawn line width (px): from the distance to the paper along the centre lines.</summary>
+    private static double? MeasureLineWidth(RasterResult r)
+    {
+        var radii = new List<float>();
+        for (int i = 0; i < r.Skeleton.Length; i += 1)
+            if (r.Skeleton[i] != 0) radii.Add(r.Distance[i]);
+        if (radii.Count == 0) return null;
+        radii.Sort();
+        // A centre pixel n px from the paper sits in a line about 2n - 1 px wide.
+        return Math.Max(1, 2 * radii[radii.Count / 2] - 1);
     }
 
     private void Reprocess()
@@ -736,6 +798,7 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
         FitTolerance = FitTolerance, CornerAngle = CornerAngle, SimplifyTolerance = SimplifyTolerance,
         DotsAsCircles = DotsAsCircles, DotMaxElongation = DotMaxElongation, DotSizePercent = DotSizePercent,
         DotsFollowOutline = DotsFollowOutline,
+        SnapEndsDistance = SnapEnds ? SnapEndsDistance : 0,
     };
 
     // ---------- Processing ----------
@@ -776,6 +839,7 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
                 if (cachedRaster == null)
                 {
                     _raster = raster;
+                    TypicalLineWidth = MeasureLineWidth(raster);
                     _rasterKey = ro;
                     BinaryBitmap = binBmp;
                     SkeletonBitmap = skelBmp;

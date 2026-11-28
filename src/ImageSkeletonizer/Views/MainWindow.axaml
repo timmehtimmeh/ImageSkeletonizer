@@ -87,20 +87,28 @@
             <TextBlock Text="Prune branches under (px)" VerticalAlignment="Center" />
             <NumericUpDown Grid.Column="1" Value="{Binding MinSpurLength}" Minimum="0" Maximum="500" Increment="1" FormatString="0.#" />
           </Grid>
-          <Grid ColumnDefinitions="*,Auto" Margin="0,4" Background="Transparent" ToolTip.Tip="Also remove side branches shorter than this many times the local stroke thickness, so forks on thick marker strokes are cleaned up too">
-            <TextBlock Text="…or under × stroke width" VerticalAlignment="Center" />
+          <Grid ColumnDefinitions="*,Auto" Margin="0,4" Background="Transparent" ToolTip.Tip="Also remove side branches shorter than this number × half the line's width where the branch starts, so the bigger forks on thick marker lines are cleaned up too. It scales with the line, so it works for thin and thick lines alike">
+            <TextBlock Text="…or shorter than × half line width" VerticalAlignment="Center" TextWrapping="Wrap" />
             <NumericUpDown Grid.Column="1" Value="{Binding SpurWidthFactor}" Minimum="0" Maximum="10" Increment="0.1" FormatString="0.0" />
           </Grid>
-          <TextBlock Classes="hint" Text="Removes the little forks that thinning leaves at line ends and corners of thick strokes." />
-          <Grid ColumnDefinitions="*,Auto" Margin="0,4" Background="Transparent" ToolTip.Tip="Where two thick lines cross, thinning makes two nearby junctions. Junctions closer than this many stroke widths count as one crossing, so the lines carry straight on through it">
-            <TextBlock Text="Merge crossings within × width" VerticalAlignment="Center" />
+          <TextBlock Classes="hint" Text="{Binding SpurWidthHint}" />
+          <Grid ColumnDefinitions="*,Auto" Margin="0,4" Background="Transparent" ToolTip.Tip="Where two thick lines cross, thinning makes two forks a short way apart instead of one crossing point. Forks closer together than this number × half the line's width are merged into one crossing, so each line carries straight on through it. 0 = never merge">
+            <TextBlock Text="Merge forks closer than × half line width" VerticalAlignment="Center" TextWrapping="Wrap" />
             <NumericUpDown Grid.Column="1" Value="{Binding MergeJunctionFactor}" Minimum="0" Maximum="10" Increment="0.25" FormatString="0.00" />
           </Grid>
+          <TextBlock Classes="hint" Text="{Binding MergeJunctionHint}" />
           <CheckBox Content="Continue paths straight through crossings" ToolTip.Tip="At a junction, carry on along the branch that continues most straight, so crossing lines stay long continuous cuts instead of being cut into pieces" IsChecked="{Binding JoinAtJunctions}" />
           <Grid ColumnDefinitions="*,Auto" Margin="0,4" Background="Transparent" ToolTip.Tip="Branches are only joined through a junction if the direction changes by less than this angle">
             <TextBlock Text="Max bend to continue (°)" VerticalAlignment="Center" />
             <NumericUpDown Grid.Column="1" Value="{Binding JoinMaxTurnDegrees}" Minimum="0" Maximum="180" Increment="5" FormatString="0"
                            IsEnabled="{Binding JoinAtJunctions}" />
+          </Grid>
+          <CheckBox Content="Snap loose ends onto nearby lines" IsChecked="{Binding SnapEnds}" Margin="0,4,0,0"
+                    ToolTip.Tip="After tracing, a line end that stops just short of (or just past) another line is moved onto the closest line, so the cuts meet exactly. If two ends meet, the two lines become one cut. Applied to every new trace and whenever you change a setting; the Snap ends button applies it to your edited lines" />
+          <Grid ColumnDefinitions="*,Auto" Margin="0,4" Background="Transparent"
+                ToolTip.Tip="How close (in image pixels) a loose end must be to another line to be moved onto it. If it is that close to several lines, it goes to the closest. Also used by the Snap ends button">
+            <TextBlock Text="Snap ends within (px)" VerticalAlignment="Center" />
+            <NumericUpDown Grid.Column="1" Value="{Binding SnapEndsDistance}" Minimum="0.5" Maximum="100" Increment="0.5" FormatString="0.#" />
           </Grid>
           <Grid ColumnDefinitions="*,Auto" Margin="0,4" Background="Transparent" ToolTip.Tip="Cut lines shorter than this are left out">
             <TextBlock Text="Drop paths under (px)" VerticalAlignment="Center" />
@@ -188,6 +196,9 @@
                   ToolTip.Tip="Remove the selected node; the curve is refitted across the gap (Delete)" />
           <Button Name="DeletePathButton" Content="Delete path" Click="OnDeletePathClick" IsEnabled="False" ToolTip.ShowOnDisabled="True"
                   ToolTip.Tip="Remove the whole selected path (Shift+Delete)" />
+          <Rectangle Width="1" Margin="6,2" Fill="{DynamicResource SystemControlForegroundBaseLowBrush}" />
+          <Button Name="SnapEndsButton" Content="Snap ends" Click="OnSnapEndsClick" IsEnabled="{Binding HasImage}" ToolTip.ShowOnDisabled="True"
+                  ToolTip.Tip="Move loose line ends that are within the snap distance (Line tracing settings) onto the closest line. Hover to see which ends would move and where" />
         </WrapPanel>
         <TextBlock Name="EditHint" FontSize="12" Opacity="0.75" TextWrapping="Wrap"
                    Text="Click a path to edit it · double-click a path to add a node · Ctrl+click to extend a path or start a new one" />

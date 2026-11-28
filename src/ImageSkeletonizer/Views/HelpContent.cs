@@ -85,10 +85,12 @@ public static class HelpContent
         new("Settings: 2 · Line tracing", "Turns the ink into centre lines and decides how they connect.", new List<Entry>
         {
             new("Prune branches under (px)", "Removes side branches shorter than this that end in a loose end. Thinning leaves these little forks at line ends and corners. A short real line that gets removed can be brought back with a suggested line."),
-            new("…or under × stroke width", "Also removes side branches shorter than this many times the local stroke thickness, so forks on thick marker strokes are cleaned up too."),
-            new("Merge crossings within × width", "Where two thick lines cross, thinning makes two nearby junctions. Junctions closer than this many stroke widths count as one crossing, so the lines carry straight on through it."),
+            new("…or shorter than × half line width", "Also removes side branches shorter than this number × half the line's width where the branch starts. Because it scales with the line, it cleans up the bigger forks on thick marker lines without eating short real branches on thin pen lines. Example: on a 6 px wide line, 2.0 removes forks up to 6 px long. The hint under the setting works this out for your drawing."),
+            new("Merge forks closer than × half line width", "Where two thick lines cross, thinning doesn't make one crossing point but two forks a short way apart, joined by a tiny link. Forks closer together than this number × half the line's width (and never less than 3 px) are merged into one crossing, so each line carries straight on through it instead of being cut into pieces. Example: on a 6 px wide line, 2.0 merges forks up to 6 px apart. 0 = never merge."),
             new("Continue paths straight through crossings", "At a junction, a cut carries on along the branch that continues most straight, so crossing lines (X, +, letters) stay long continuous cuts instead of being cut into pieces."),
             new("Max bend to continue (°)", "Branches are only continued through a junction if the direction changes by less than this angle."),
+            new("Snap loose ends onto nearby lines", "After tracing, a line end that stops just short of (or just past) another line is moved onto the closest line, so the two cuts meet exactly instead of leaving a tiny gap or overlap. If it's within reach of several lines, it goes to the closest. If it meets another line near that line's end, the two become one cut; if it meets the other end of its own line, the line is closed. Small cut-out dots are never snapped to. Applied to every new trace and every time you change a setting."),
+            new("Snap ends within (px)", "How close (in image pixels) an end must be to another line to be snapped. The Snap ends button uses the same distance, also when automatic snapping is off. 2–4 px suits most pen drawings; larger values start pulling apart lines that only nearly touch on purpose."),
             new("Drop paths under (px)", "Cut lines shorter than this are left out."),
             new("Optimize cut order", "Reorders and reverses the cuts so the cutter travels less between them."),
             new("Cut dots around their edge", "Filled dots (eyes, nostrils, full stops) have no centre line and would disappear. With this on they are cut around their edge instead, even when a dot's soft edge touches a nearby line."),
@@ -125,6 +127,7 @@ public static class HelpContent
             new("Delete a node", "Select it and press Delete or Backspace (or Delete node). The curve is refitted across the gap."),
             new("Delete a line", "Select it and press Shift+Delete (or Delete path)."),
             new("Smooth / corner", "Press [[S]] or [[C]], use the Smooth / Corner buttons, or double-click the node. Making a straight corner smooth pulls out new handles."),
+            new("Snap ends (button)", "Moves loose ends that are within the snap distance of another line onto the closest line, including on lines you have edited or drawn. Hover over the button first: orange rings show each end that would move, with a line to where it goes (purple: onto the line, green: joins another line's end); the bar at the bottom counts them. One click, one undo step."),
             new("Extend a line quickly", "Select an end node and Ctrl+click beyond it to add straight segments. With nothing selected, Ctrl+click starts a new line."),
         }),
 
@@ -193,8 +196,8 @@ public static class HelpContent
         new("Tips", null, new List<Entry>
         {
             new("Faint pencil missing", "Turn off Automatic threshold and raise Threshold until the Ink mask covers the lines."),
-            new("Forks at the ends of thick lines", "Raise “…or under × stroke width”."),
-            new("Crossing lines broken into pieces", "Make sure Continue paths straight through crossings is on; raise Merge crossings or Max bend if needed."),
+            new("Forks at the ends of thick lines", "Raise “…or shorter than × half line width”."),
+            new("Crossing lines broken into pieces", "Make sure Continue paths straight through crossings is on; raise Merge forks or Max bend if needed."),
             new("Insides of small letters filled", "Lower Fill holes under."),
             new("Too many nodes / wobbly curves", "Raise Curve fit tolerance or Smoothing strength."),
             new("Corners rounded off", "Lower Keep corners sharper than."),

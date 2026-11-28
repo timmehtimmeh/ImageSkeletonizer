@@ -178,8 +178,41 @@ public sealed class BezierPath
                 prev = cur;
             }
         }
+        if (bestSeg < 0) return (bestSeg, bestT, best);
+
+        // The chord search finds the right spot, but maps it onto t only approximately (curves aren't evenly
+        // parametrised); polish t with a few Newton steps on the squared distance.
+        {
+            var (p0, p1, p2, p3) = Segment(bestSeg);
+            double t = bestT, bestD = (Eval(p0, p1, p2, p3, t) - p).Length;
+            for (int it = 0; it < 8; it++)
+            {
+                var b = Eval(p0, p1, p2, p3, t) - p;
+                var d1 = Derivative(p0, p1, p2, p3, t);
+                var d2 = SecondDerivative(p0, p1, p2, p3, t);
+                double f = Vec2.Dot(b, d1), fp = Vec2.Dot(d1, d1) + Vec2.Dot(b, d2);
+                if (Math.Abs(fp) < 1e-12) break;
+                double nt = Math.Clamp(t - f / fp, 0, 1);
+                double nd = (Eval(p0, p1, p2, p3, nt) - p).Length;
+                if (nd > bestD + 1e-12) break;
+                bool done = Math.Abs(nt - t) < 1e-10;
+                t = nt; bestD = nd;
+                if (done) break;
+            }
+            bestT = t;
+            best = bestD;
+        }
         return (bestSeg, bestT, best);
     }
+
+    private static Vec2 Derivative(Vec2 p0, Vec2 p1, Vec2 p2, Vec2 p3, double t)
+    {
+        double u = 1 - t;
+        return (p1 - p0) * (3 * u * u) + (p2 - p1) * (6 * u * t) + (p3 - p2) * (3 * t * t);
+    }
+
+    private static Vec2 SecondDerivative(Vec2 p0, Vec2 p1, Vec2 p2, Vec2 p3, double t) =>
+        (p2 - p1 * 2 + p0) * (6 * (1 - t)) + (p3 - p2 * 2 + p1) * (6 * t);
 
     /// <summary>
     /// Inserts a node on segment <paramref name="segment"/> at parameter <paramref name="t"/> without changing

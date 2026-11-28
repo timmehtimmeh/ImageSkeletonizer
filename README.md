@@ -46,6 +46,39 @@ sides, so the contour walks out along the line and back again, which shows up as
 This project instead treats the skeleton as a graph (line ends and junctions are nodes, the pixel runs between
 them are edges) and visits every skeleton pixel exactly once.
 
+## Installing
+
+Download the file for your system, or build it yourself (below):
+
+| System | File | |
+|---|---|---|
+| Windows 10/11, 64-bit | `ImageSkeletonizer-<version>-Windows-Setup.exe` | Installs for your user only (no administrator rights) into `%LOCALAPPDATA%\Programs\ImageSkeletonizer`, with a Start menu shortcut, an optional desktop shortcut, `.isk` thumbnails and double-click, and an entry in **Settings → Apps** to uninstall. Installing a newer version over it upgrades in place. |
+| Mac with Apple silicon (M1 and later) | `ImageSkeletonizer-<version>-macOS-AppleSilicon.zip` | Unzip and drag **ImageSkeletonizer.app** into **Applications**. |
+| Intel Mac | `ImageSkeletonizer-<version>-macOS-Intel.zip` | Same. |
+
+The downloads aren't signed with a paid Microsoft or Apple certificate, so the first launch needs one extra step:
+
+- **Windows:** SmartScreen may say *"Windows protected your PC"*. Click **More info → Run anyway**.
+- **macOS:** open the app once with right-click (or Control-click) → **Open → Open**. On macOS 15 and later, if
+  that doesn't offer Open, go to **System Settings → Privacy & Security** and click **Open Anyway** next to
+  ImageSkeletonizer. If macOS says the app *"is damaged"*, that's the same quarantine check; clear it in Terminal
+  with `xattr -cr /Applications/ImageSkeletonizer.app` and open it again.
+
+Uninstalling keeps your settings (`settings.json`, see below) and of course your projects.
+
+### Building the installers
+
+```bash
+installers/build-installers.sh            # both; or --windows / --macos
+installers/build-installers.sh --dmg      # on a Mac: also make drag-to-Applications .dmg files
+```
+
+This needs the **.NET 10 SDK** (it can sign the macOS program from any OS; the app itself still targets .NET 8),
+[NSIS](https://nsis.sourceforge.io) (`makensis`, e.g. `apt install nsis` or `winget install NSIS.NSIS`) for the
+Windows installer, and `zip`. It runs on Linux, macOS, WSL or Git Bash and writes to `dist/`. On a Mac it also
+seals the app bundle with an ad-hoc signature (`codesign`), which Linux can't do; `installers/macos/make-dmg.sh`
+turns an existing `ImageSkeletonizer.app` into a `.dmg`.
+
 ## Building and running
 
 Requires the [.NET 8 SDK](https://dotnet.microsoft.com/download). The UI uses **Avalonia 11.3.x** (MIT licensed)
@@ -61,7 +94,7 @@ Self-contained Windows build:
 dotnet publish src/ImageSkeletonizer -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish/win-x64
 ```
 
-(Use `linux-x64`, `osx-arm64`, etc. for other platforms.)
+(Use `linux-x64`, `osx-arm64`, etc. for other platforms; for installers see [Building the installers](#building-the-installers).)
 
 Command line:
 
@@ -232,6 +265,7 @@ From the command line the same works: `ImageSkeletonizer drawing.png previous-cu
 - `src/ImageSkeletonizer.Core` — image loading, thresholding, thinning, graph tracing, smoothing, Bézier fitting and editing operations, line suggestions, SVG writer, `.isk` project files (no UI dependencies)
 - `src/ImageSkeletonizer` — Avalonia desktop app
 - `src/ImageSkeletonizer.Cli` — command-line front end
+- `installers` — Windows installer (NSIS script), macOS app bundle files (`Info.plist`, icon) and the build scripts
 - `native/IskThumbnail` — Windows Explorer thumbnail handler for `.isk` files (C++, WIC); its zip lookup (`IskZip.h`) has a native test, `test_zip.cpp`
 - `tests/ImageSkeletonizer.Tests` — xUnit tests that check every line, crossing and ring comes out as the expected number of single paths
 

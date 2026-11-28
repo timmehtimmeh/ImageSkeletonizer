@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Template: build-installers.sh replaces @VERSION@. -->
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key>
+  <string>ImageSkeletonizer</string>
+  <key>CFBundleDisplayName</key>
+  <string>Image Skeletonizer</string>
+  <key>CFBundleIdentifier</key>
+  <string>io.github.timmehtimmeh.imageskeletonizer</string>
+  <key>CFBundleExecutable</key>
+  <string>ImageSkeletonizer</string>
+  <key>CFBundleIconFile</key>
+  <string>ImageSkeletonizer.icns</string>
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+  <key>CFBundleShortVersionString</key>
+  <string>@VERSION@</string>
+  <key>CFBundleVersion</key>
+  <string>@VERSION@</string>
+  <key>CFBundleInfoDictionaryVersion</key>
+  <string>6.0</string>
+  <key>LSMinimumSystemVersion</key>
+  <string>12.0</string>
+  <key>LSApplicationCategoryType</key>
+  <string>public.app-category.graphics-design</string>
+  <key>NSHighResolutionCapable</key>
+  <true/>
+  <key>NSPrincipalClass</key>
+  <string>NSApplication</string>
+  <key>NSHumanReadableCopyright</key>
+  <string>MIT licence, timmehtimmeh</string>
+
+  <!-- .isk project files belong to this app. -->
+  <key>UTExportedTypeDeclarations</key>
+  <array>
+    <dict>
+      <key>UTTypeIdentifier</key>
+      <string>io.github.timmehtimmeh.imageskeletonizer.project</string>
+      <key>UTTypeDescription</key>
+      <string>Image Skeletonizer project</string>
+      <key>UTTypeConformsTo</key>
+      <array>
+        <string>public.data</string>
+        <string>public.content</string>
+      </array>
+      <key>UTTypeIconFile</key>
+      <string>ImageSkeletonizer.icns</string>
+      <key>UTTypeTagSpecification</key>
+      <dict>
+        <key>public.filename-extension</key>
+        <array>
+          <string>isk</string>
+        </array>
+        <key>public.mime-type</key>
+        <string>application/x-imageskeletonizer-project</string>
+      </dict>
+    </dict>
+  </array>
+
+  <key>CFBundleDocumentTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeName</key>
+      <string>Image Skeletonizer project</string>
+      <key>CFBundleTypeRole</key>
+      <string>Editor</string>
+      <key>LSHandlerRank</key>
+      <string>Owner</string>
+      <key>CFBundleTypeIconFile</key>
+      <string>ImageSkeletonizer.icns</string>
+      <key>LSItemContentTypes</key>
+      <array>
+        <string>io.github.timmehtimmeh.imageskeletonizer.project</string>
+      </array>
+    </dict>
+    <dict>
+      <!-- Offered under "Open With" for drawings, without taking over the default app. -->
+      <key>CFBundleTypeName</key>
+      <string>Drawing</string>
+      <key>CFBundleTypeRole</key>
+      <string>Viewer</string>
+      <key>LSHandlerRank</key>
+      <string>Alternate</string>
+      <key>LSItemContentTypes</key>
+      <array>
+        <string>public.png</string>
+        <string>public.jpeg</string>
+        <string>com.compuserve.gif</string>
+        <string>org.webmproject.webp</string>
+        <string>com.microsoft.bmp</string>
+        <string>public.svg-image</string>
+      </array>
+    </dict>
+  </array>
+</dict>
+</plist>

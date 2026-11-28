@@ -485,3 +485,7 @@ $RECYCLE.BIN/
 
 # MinGW build output (the copy in src/ImageSkeletonizer/Assets/native is the tracked one)
 native/IskThumbnail/*.dll
+
+# Installer build output
+dist/
+artifacts/

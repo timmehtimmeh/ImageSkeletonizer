@@ -32,6 +32,7 @@
           <Button Name="ExportButton" Content="Export SVG…" Click="OnExportClick" IsEnabled="{Binding HasImage}" Classes="accent"
                   ToolTip.Tip="Save the cut lines as an SVG sized in millimetres for the cutter (the settings used are stored inside the file)" />
           <Button Content="Fit" Click="OnFitClick" IsEnabled="{Binding HasImage}" ToolTip.Tip="Fit image to view (or double-click the preview)" />
+          <Button Content="? Help" Click="OnHelpClick" ToolTip.Tip="Explains every option, editing, drawing, joining (Shift behaviour), suggestions, shortcuts and tips (F1)" />
         </StackPanel>
         <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right" VerticalAlignment="Center">
           
@@ -169,8 +170,8 @@
 
     <!-- Edit toolbar -->
     <Border DockPanel.Dock="Top" Padding="10,6" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
-      <DockPanel>
-        <StackPanel Orientation="Horizontal" Spacing="6" DockPanel.Dock="Left">
+      <StackPanel Spacing="6">
+        <WrapPanel Orientation="Horizontal" ItemSpacing="6" LineSpacing="6">
           <Button Name="UndoButton" Content="↶ Undo" Command="{Binding UndoCommand}" ToolTip.Tip="{Binding UndoTip}" />
           <Button Name="RedoButton" Content="↷ Redo" Command="{Binding RedoCommand}" ToolTip.Tip="{Binding RedoTip}" />
           <Rectangle Width="1" Margin="6,2" Fill="{DynamicResource SystemControlForegroundBaseLowBrush}" />
@@ -179,18 +180,19 @@
           <CheckBox Content="Suggest missing lines" IsChecked="{Binding ShowSuggestions}" VerticalAlignment="Center"
                     ToolTip.Tip="When the cursor is near part of the drawing that has no cut line, show a suggested line that follows it; click to add it" />
           <Rectangle Width="1" Margin="6,2" Fill="{DynamicResource SystemControlForegroundBaseLowBrush}" />
-          <Button Name="SmoothNodeButton" Content="Smooth node" Click="OnSmoothNodeClick" IsEnabled="False" ToolTip.ShowOnDisabled="True"
+          <Button Name="SmoothNodeButton" Content="Smooth" Click="OnSmoothNodeClick" IsEnabled="False" ToolTip.ShowOnDisabled="True"
                   ToolTip.Tip="Line up the selected node's handles so the curve flows through it (S)" />
-          <Button Name="CornerNodeButton" Content="Corner node" Click="OnCornerNodeClick" IsEnabled="False" ToolTip.ShowOnDisabled="True"
+          <Button Name="CornerNodeButton" Content="Corner" Click="OnCornerNodeClick" IsEnabled="False" ToolTip.ShowOnDisabled="True"
                   ToolTip.Tip="Let the selected node's handles move independently for a sharp turn (C)" />
           <Button Name="DeleteNodeButton" Content="Delete node" Click="OnDeleteNodeClick" IsEnabled="False" ToolTip.ShowOnDisabled="True"
                   ToolTip.Tip="Remove the selected node; the curve is refitted across the gap (Delete)" />
           <Button Name="DeletePathButton" Content="Delete path" Click="OnDeletePathClick" IsEnabled="False" ToolTip.ShowOnDisabled="True"
                   ToolTip.Tip="Remove the whole selected path (Shift+Delete)" />
-        </StackPanel>
-        <TextBlock Name="EditHint" VerticalAlignment="Center" Margin="14,0,0,0" FontSize="12" Opacity="0.7" TextTrimming="CharacterEllipsis"
+        </WrapPanel>
+        <TextBlock Name="EditHint" FontSize="12" Opacity="0.75" TextWrapping="Wrap"
                    Text="Click a path to edit it · double-click a path to add a node · Ctrl+click to extend a path or start a new one" />
-      </DockPanel>
+
+      </StackPanel>
     </Border>
 
     <!-- Preview -->

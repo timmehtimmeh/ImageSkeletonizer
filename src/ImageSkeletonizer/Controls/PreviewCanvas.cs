@@ -117,10 +117,18 @@ public sealed class PreviewCanvas : Control
     private Vec2 _cursorImage;
     private Snap _hoverSnap;
 
-    private readonly record struct Snap(Vec2 Pos, BezierPath? Path, bool AtStart, bool IsDraftStart)
+    /// <param name="Segment">When snapping onto the middle of a line: the segment and parameter there (else -1).</param>
+    private readonly record struct Snap(Vec2 Pos, BezierPath? Path, bool AtStart, bool IsDraftStart, int Segment = -1, double T = 0)
     {
-        public bool IsEndpoint => Path != null;
+        /// <summary>On the free end of an open line (the lines will be merged).</summary>
+        public bool IsEndpoint => Path != null && Segment < 0;
+        /// <summary>On the middle of a line (attach, or split &amp; continue with Shift).</summary>
+        public bool IsOnLine => Path != null && Segment >= 0;
+        public bool Any => Path != null || IsDraftStart;
     }
+
+    /// <summary>The line being drawn started on the middle of this line (Split = Shift was held).</summary>
+    private (BezierPath Path, Vec2 Pos, bool Split)? _startAttach;
 
     public bool HasDraft => _anchors.Count > 0;
 
@@ -715,7 +723,7 @@ public sealed class PreviewCanvas : Control
     {
         BezierPath? next = null;
         bool allowed = ShowSuggestions && ShowPaths && Suggester != null && Paths != null && _drag == DragMode.None && !HasDraft
-                       && (DrawMode ? !(_hoverSnap.IsEndpoint || _hoverSnap.IsDraftStart) : _hover.Kind == HitKind.None);
+                       && (DrawMode ? !_hoverSnap.Any : _hover.Kind == HitKind.None);
         if (allowed)
         {
             double reach = Math.Max(1.5, 10 / _zoom); // ~10 screen pixels
@@ -794,6 +802,20 @@ public sealed class PreviewCanvas : Control
                     if (d <= bestD) { bestD = d; best = new Snap(q, path, atStart, false); }
                 }
             }
+            if (best.Any) return best;
+
+            // Otherwise the nearest point on any line.
+            double bestSeg = tol;
+            foreach (var path in Paths)
+            {
+                if (path.SegmentCount == 0) continue;
+                if (!Entry(path).Bounds.Inflate(tol).Contains(new Point(p.X, p.Y))) continue;
+                var (seg, t, d) = path.Nearest(p);
+                if (seg < 0 || d > bestSeg) continue;
+                bestSeg = d;
+                var (p0, p1, p2, p3) = path.Segment(seg);
+                best = new Snap(BezierPath.Eval(p0, p1, p2, p3, t), path, false, false, seg, t);
+            }
         }
         return best;
     }
@@ -811,10 +833,12 @@ public sealed class PreviewCanvas : Control
         var snap = FindSnap(img);
         _draftStartedThisPress = !HasDraft;
         _pendingSuggestion = HasDraft ? null : _suggestion;
+        bool shift = (e.KeyModifiers & KeyModifiers.Shift) != 0;
         if (!HasDraft)
         {
             _anchors.Add(snap.Pos);
             _extendTarget = snap.IsEndpoint ? (snap.Path!, snap.AtStart) : null;
+            _startAttach = snap.IsOnLine ? (snap.Path!, snap.Pos, shift) : null;
         }
         else if (snap.IsDraftStart)
         {
@@ -830,6 +854,13 @@ public sealed class PreviewCanvas : Control
             {
                 // Clicking on another line's free end connects to it and finishes.
                 FinishDraft(endTarget: (snap.Path!, snap.AtStart));
+                e.Handled = true;
+                return;
+            }
+            if (snap.IsOnLine)
+            {
+                // Clicking on the middle of a line attaches to it there and finishes.
+                FinishDraft(endAttach: (snap.Path!, snap.Pos, shift));
                 e.Handled = true;
                 return;
             }
@@ -861,13 +892,14 @@ public sealed class PreviewCanvas : Control
         }
 
         var snap = FindSnap(img);
-        var end = snap.IsEndpoint || snap.IsDraftStart ? snap.Pos : img;
+        var end = snap.Any ? snap.Pos : img;
         if (run.Count > 0 && Vec2.Distance(run[^1], end) < 1e-6) run.RemoveAt(run.Count - 1);
         AddAnchor(end, run);
 
         if (snap.IsDraftStart) FinishDraft(close: true);
         else if (snap.IsEndpoint && !(_extendTarget is { } t && t.Path == snap.Path && t.AtStart == snap.AtStart))
             FinishDraft(endTarget: (snap.Path!, snap.AtStart));
+        else if (snap.IsOnLine) FinishDraft(endAttach: (snap.Path!, snap.Pos, _shiftHeld));
         else if (_draftStartedThisPress) FinishDraft(); // a single freehand stroke is a complete line
         else InvalidateVisual();
     }
@@ -896,12 +928,14 @@ public sealed class PreviewCanvas : Control
         _runs.Clear();
         _currentRun = null;
         _extendTarget = null;
+        _startAttach = null;
         _hoverSnap = default;
         InvalidateVisual();
     }
 
     /// <summary>Turns the line being drawn into a path (joining it to the lines it starts/ends on).</summary>
-    public bool FinishDraft(bool close = false, (BezierPath Path, bool AtStart)? endTarget = null)
+    public bool FinishDraft(bool close = false, (BezierPath Path, bool AtStart)? endTarget = null,
+        (BezierPath Path, Vec2 Pos, bool Split)? endAttach = null)
     {
         if (Paths == null || _anchors.Count < 2)
         {
@@ -911,6 +945,7 @@ public sealed class PreviewCanvas : Control
 
         var nodes = BuildDraftNodes();
         var startTarget = _extendTarget;
+        var startAttach = _startAttach;
         // The result only counts as an added line (kept on re-trace) if everything in it was added by the user.
         // Merged into a traced line, it becomes part of that traced line and is replaced on a re-trace
         // (the app asks before doing that).
@@ -968,6 +1003,9 @@ public sealed class PreviewCanvas : Control
         }
         var path = new BezierPath(combined, closed) { UserAdded = allAdded };
         Paths.Insert(Math.Clamp(insertAt, 0, Paths.Count), path);
+        // Ends that landed on the middle of a line: attach there, or split that line and continue it (Shift).
+        if (!closed && startAttach is { } sa) path = AttachEnd(path, atStart: true, sa.Path, sa.Pos, sa.Split);
+        if (!path.Closed && endAttach is { } ea) path = AttachEnd(path, atStart: false, ea.Path, ea.Pos, ea.Split);
         _cache.Clear();
         _selPath = path;
         _selNode = -1;
@@ -975,6 +1013,38 @@ public sealed class PreviewCanvas : Control
         RaiseEditCompleted();
         SelectionChanged?.Invoke(this, EventArgs.Empty);
         return true;
+    }
+
+    /// <summary>
+    /// Connects an end of <paramref name="path"/> to the point <paramref name="pos"/> on <paramref name="q"/>. Without
+    /// split the end just sits exactly on q's curve (separate cuts, q untouched). With split, q is cut there and
+    /// <paramref name="path"/> continues along q's straighter half. Returns the resulting path.
+    /// </summary>
+    private BezierPath AttachEnd(BezierPath path, bool atStart, BezierPath q, Vec2 pos, bool split)
+    {
+        if (Paths == null || q == path || !Paths.Contains(q)) return path;
+        var end = atStart ? path.Nodes[0] : path.Nodes[^1];
+        end.MoveBy(pos - end.Pos);
+        if (!split) return path;
+
+        int k = InsertNodeAt(q, pos);
+        var (joined, rest) = PathOps.SplitAndContinue(path, pEndIsLast: !atStart, q, k);
+        int at = Math.Min(Paths.IndexOf(path), Paths.IndexOf(q));
+        Paths.Remove(path);
+        Paths.Remove(q);
+        at = Math.Clamp(at, 0, Paths.Count);
+        Paths.Insert(at, joined);
+        if (rest != null) Paths.Insert(at + 1, rest);
+        return joined;
+    }
+
+    /// <summary>Index of a node of <paramref name="q"/> at <paramref name="pos"/>, inserting one if needed (shape unchanged).</summary>
+    private static int InsertNodeAt(BezierPath q, Vec2 pos)
+    {
+        for (int i = 0; i < q.Nodes.Count; i++)
+            if (Vec2.Distance(q.Nodes[i].Pos, pos) < 1e-3) return i;
+        var (seg, t, _) = q.Nearest(pos);
+        return q.InsertNode(seg, t);
     }
 
     /// <summary>Appends <paramref name="tail"/> to <paramref name="head"/>; their touching nodes become one corner node.</summary>
@@ -1043,7 +1113,7 @@ public sealed class PreviewCanvas : Control
             {
                 // Rubber band from the last point to the cursor.
                 var dash = new Pen(accent, 1.5 * s, new DashStyle(new double[] { 4, 3 }, 0));
-                ctx.DrawLine(dash, P(_anchors[^1]), P(_hoverSnap.IsEndpoint || _hoverSnap.IsDraftStart ? _hoverSnap.Pos : _cursorImage));
+                ctx.DrawLine(dash, P(_anchors[^1]), P(_hoverSnap.Any ? _hoverSnap.Pos : _cursorImage));
             }
             var outline = new Pen(NodeStroke, 1.2 * s);
             foreach (var a in _anchors)
@@ -1052,8 +1122,11 @@ public sealed class PreviewCanvas : Control
                 ctx.DrawRectangle(accent, outline, new Rect(a.X - r, a.Y - r, 2 * r, 2 * r));
             }
         }
-        if (_hoverSnap.IsEndpoint || _hoverSnap.IsDraftStart)
-            ctx.DrawEllipse(null, new Pen(StartBrush, 2.5 * s), P(_hoverSnap.Pos), 9 * s, 9 * s);
+        if (_hoverSnap.Any)
+        {
+            var ring = _hoverSnap.IsOnLine && _shiftHeld ? NodeSelected : StartBrush;
+            ctx.DrawEllipse(null, new Pen(ring, 2.5 * s), P(_hoverSnap.Pos), 9 * s, 9 * s);
+        }
     }
 
     // ------------------------------------------------------------------ rendering
@@ -1114,6 +1187,7 @@ public sealed class PreviewCanvas : Control
         {
             DrawSuggestionLabel(context);
             DrawNodeSnapLabel(context);
+            DrawDrawSnapLabel(context);
         }
     }
 
@@ -1259,16 +1333,15 @@ public sealed class PreviewCanvas : Control
             case NodeSnapKind.Attach:
             {
                 var q = snap.Target!;
-                // Make sure there is a node on the other line exactly where the end landed.
-                int k = snap.TargetNode >= 0 ? snap.TargetNode : q.InsertNode(snap.Segment, snap.T);
-                p.Nodes[i].MoveBy(q.Nodes[k].Pos - p.Nodes[i].Pos);
                 if (!splitAndContinue)
                 {
-                    // Attach: the two lines meet exactly at a shared point but stay separate cuts.
+                    // Attach: the end sits exactly on the other line's curve; separate cuts, the other line untouched.
                     _cache.Remove(p);
-                    _cache.Remove(q);
                     break;
                 }
+                // Splitting needs a node on the other line exactly where the end landed.
+                int k = snap.TargetNode >= 0 ? snap.TargetNode : q.InsertNode(snap.Segment, snap.T);
+                p.Nodes[i].MoveBy(q.Nodes[k].Pos - p.Nodes[i].Pos);
                 // Shift: split the other line there and carry on along its straighter half.
                 var (joined, rest) = PathOps.SplitAndContinue(p, pEndIsLast: i == p.Nodes.Count - 1, q, k);
                 int at = Math.Min(Paths.IndexOf(p), Paths.IndexOf(q));
@@ -1293,6 +1366,19 @@ public sealed class PreviewCanvas : Control
         var pos = new Point(_cursorScreen.X + 14, _cursorScreen.Y + 16);
         ctx.DrawRectangle(new SolidColorBrush(background), null, new Rect(pos.X - 5, pos.Y - 3, ft.Width + 10, ft.Height + 6), 4, 4);
         ctx.DrawText(ft, pos);
+    }
+
+    private void DrawDrawSnapLabel(DrawingContext ctx)
+    {
+        if (!DrawMode || !_hoverSnap.Any || _suggestion != null) return;
+        var green = Color.FromArgb(225, 0, 130, 60);
+        bool starting = !HasDraft && _drag != DragMode.Draw;
+        var (text, color) =
+            _hoverSnap.IsDraftStart ? ("Close shape", green)
+            : _hoverSnap.IsEndpoint ? (starting ? "Continue this line" : "Join lines", green)
+            : _shiftHeld ? ("Split & continue", Color.FromArgb(230, 210, 100, 0))
+            : ("Attach to line  (Shift: split & continue)", green);
+        DrawCursorLabel(ctx, text, color);
     }
 
     private void DrawNodeSnapLabel(DrawingContext ctx)

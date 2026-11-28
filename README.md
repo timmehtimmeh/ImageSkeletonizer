@@ -104,14 +104,14 @@ After tracing you can fix up any path in the preview before exporting.
 | Show a node's handles | Click the node. Its blue handles (and the facing handles of its neighbours) appear. |
 | Move a node | Drag it. Its handles move with it. |
 | Join two lines | Drag an end node onto the end of another line (a green ring shows the snap) and let go: they become one line with a corner where they meet. Drop it on the other end of its own line to close the shape. Other nodes dropped on a node snap exactly onto it. |
-| Attach to the middle of a line | Drag an end node onto the middle of another line: it attaches exactly there (a node is added on that line) and the two stay separate cuts. Hold **Shift** while dropping to *split & continue*: the other line is split there and your line carries on along whichever half continues straightest, as one cut (the other half stays a separate cut). A label next to the cursor shows what will happen. |
+| Attach to the middle of a line | Drag an end node onto the middle of another line: it attaches exactly there and the two stay separate cuts (the other line is not changed). Hold **Shift** while dropping to *split & continue*: the other line is split there and your line carries on along whichever half continues straightest, as one cut (the other half stays a separate cut). A label next to the cursor shows what will happen. |
 | Reshape a curve | Drag a blue handle. On a smooth node the opposite handle turns with it; hold **Alt** to move one handle on its own (the node becomes a corner). |
 | Add a node | Double-click on a path. The curve's shape is unchanged. |
 | Delete a node | Select it, press **Delete** (or **Delete node**). The curve is refitted across the gap. |
 | Delete a path | Select it, press **Shift+Delete** (or **Delete path**). |
-| Smooth / corner | **S** / **C**, the toolbar buttons, or double-click the node. Making a straight corner smooth pulls out new handles. |
+| Smooth / corner | **S** / **C**, the **Smooth** / **Corner** buttons, or double-click the node. Making a straight corner smooth pulls out new handles. |
 | Add a missing line | With **Suggest missing lines** on, hover near part of the drawing that has no cut line (for example a short mouth line that was pruned as a stray branch). A dashed blue line follows that part of the drawing and connects to the line it grows from; **click** to add it. Works in edit mode (over empty space) and in the draw tool. |
-| Draw new lines | Turn on **✎ Draw lines** (or press **D**). **Drag** to draw a freehand line, which is smoothed into curves. Or **click** point to point for straight segments and finish with a double-click, **Enter** or a right-click; you can mix clicks and drags in one line. Starting or ending on the free end of an existing line continues it (a green ring shows the snap); ending on your own first point closes the shape. **Backspace** takes back the last point, **Esc** finishes / leaves the tool. |
+| Draw new lines | Turn on **✎ Draw lines** (or press **D**). **Drag** to draw a freehand line, which is smoothed into curves. Or **click** point to point for straight segments and finish with a double-click, **Enter** or a right-click; you can mix clicks and drags in one line. Starting or ending on the free end of an existing line continues it; starting or ending on the middle of a line attaches exactly to it (hold **Shift** to split that line and continue along it instead). A ring and a label show the snap; ending on your own first point closes the shape. **Backspace** takes back the last point, **Esc** finishes / leaves the tool. |
 | Extend a path quickly | In edit mode, select an end node and **Ctrl+click** to add nodes beyond it. With nothing selected, **Ctrl+click** starts a new path. |
 | Undo / redo | **Ctrl+Z** / **Ctrl+Y** (or **Ctrl+Shift+Z**), or the toolbar buttons. The tooltip names the step. |
 | Pan / zoom / fit | Drag empty space (or use the right/middle button), mouse wheel, double-click empty space. **Esc** deselects. |
@@ -133,7 +133,9 @@ The history holds the last 100 steps and is cleared when a new image is opened. 
 manual edits were made (`manualEdits`). Loading settings from such an SVG re-traces with its settings; the hand
 edits themselves are not re-applied.
 
-Every option in the app shows an explanation when you hover over it.
+Every option in the app shows an explanation when you hover over it, and **? Help** (or **F1**) opens a
+searchable help window that explains all options, editing, drawing, joining (including the Shift behaviour),
+suggestions, re-tracing, shortcuts and tips.
 
 ## Projects: continue editing later
 

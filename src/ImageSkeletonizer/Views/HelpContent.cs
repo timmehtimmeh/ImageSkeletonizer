@@ -1,0 +1,180 @@
+namespace ImageSkeletonizer.Views;
+
+/// <summary>The text of the Help window: sections of (term, explanation) entries.</summary>
+public static class HelpContent
+{
+    public sealed record Entry(string Term, string Text);
+
+    public sealed record Section(string Title, string? Intro, IReadOnlyList<Entry> Entries);
+
+    public static IReadOnlyList<Section> Sections { get; } = new List<Section>
+    {
+        new("Getting started",
+            "ImageSkeletonizer turns line drawings into cut paths for a blade cutter such as the Bambu Lab H2D. Every drawn line, however thick, becomes one path down its middle, so the cutter cuts it once instead of going round both sides.",
+            new List<Entry>
+            {
+                new("1. Open a drawing", "Click Open… (Ctrl+O) or drag a PNG, JPG, GIF, WebP or BMP onto the window. Transparent backgrounds count as white paper; an animated GIF uses its first frame."),
+                new("2. Check the lines", "The coloured lines are the cuts. Each colour is one separate cut; a green ring marks where a cut starts and a red dot where it ends. The status bar shows how many cuts and nodes there are."),
+                new("3. Adjust", "Change the settings on the left (the preview updates by itself), then fix individual lines with the editing tools: move, add or delete nodes, draw lines, join lines, or add suggested lines."),
+                new("4. Export or save", "Export SVG… writes the cut for your cutter, sized in millimetres. Save project keeps the image, settings and your edits so you can carry on later."),
+            }),
+
+        new("Files", null, new List<Entry>
+        {
+            new("Open… (Ctrl+O)", "Opens a drawing or a saved project (.isk). You can also drag a file onto the window or pass it on the command line."),
+            new("Save project (Ctrl+S)", "Saves everything about the current job in one .isk file: the original image, the settings, every line exactly as edited (moved nodes, reshaped curves, deleted, drawn, joined and suggested lines) and a ready-made cut.svg. Opening it later restores the lines as saved; nothing is re-traced. Once the project has a name, Ctrl+S saves straight to it."),
+            new("Save as… (Ctrl+Shift+S)", "Saves the project under a new name."),
+            new("• in the window title", "There are changes that have not been saved to the project yet."),
+            new("Export SVG…", "Saves the cut as an SVG sized in millimetres (see SVG export below), one path per cut. The settings that produced it are stored inside the SVG."),
+            new("Load settings…", "Reads the settings stored in an SVG exported by this app (you can also drag the SVG onto the window). Only the settings are loaded, never the SVG's lines. With an image open it is re-traced with them; otherwise they are used for the next image. Dropping an image and an SVG together opens the image with the SVG's settings."),
+            new(".isk files", "A project is an ordinary zip file (project.json, image/…, cut.svg), so any unzip tool can take the image or the SVG out of it."),
+            new("Closing with unsaved changes", "Closing the window (or Ctrl+Q) asks Save / Don't Save / Cancel. Save only closes if the save succeeds."),
+            new("Remembered settings", "Your settings, the display options, the window size and position and the last folder are remembered between sessions automatically (settings.json in %APPDATA%\\ImageSkeletonizer on Windows, ~/.config/ImageSkeletonizer on Linux and macOS). Delete that file to start fresh."),
+        }),
+
+        new("Viewing", null, new List<Entry>
+        {
+            new("Zoom", "Mouse wheel, centred on the pointer."),
+            new("Pan", "Drag empty space, or drag with the right or middle mouse button anywhere."),
+            new("Fit", "The Fit button or double-click empty space shows the whole drawing."),
+            new("Original", "Shows your drawing behind the cut lines (faded while the lines are shown)."),
+            new("Ink mask", "Shows which pixels count as ink after thresholding (blue). Useful when tuning ink detection."),
+            new("Skeleton px", "Shows the one-pixel centre line the cut lines are traced from (red)."),
+            new("Paths", "Shows the cut lines. Editing and suggestions only work while they are shown."),
+            new("Color paths", "Gives each cut its own colour so you can see where one cut ends and the next begins."),
+            new("Start/end", "Marks where each cut starts (green ring) and ends (red dot). Closed shapes only have a start."),
+            new("Status bar", "Image size, the threshold used, the number of cuts and nodes, manual edits, timings and messages about what just happened."),
+        }),
+
+        new("Settings: 1 · Ink detection", "Decides which pixels are ink. The Ink mask view shows the result.", new List<Entry>
+        {
+            new("Automatic threshold (Otsu)", "Picks the split between ink and paper automatically. Turn it off to set the threshold yourself, for example for faint pencil."),
+            new("Threshold (0–255)", "Pixels darker than this count as ink (0 = black, 255 = white). Only used when the automatic threshold is off."),
+            new("Light lines on dark background", "Treats light pixels as ink, for white-on-black drawings."),
+            new("Pre-blur (px)", "Blurs the image slightly before deciding what is ink. Smooths ragged or noisy edges; keep it at 0 for fine pen lines (it can make thin lines disappear)."),
+            new("Fill holes under (px²)", "Pinholes inside a stroke smaller than this area are filled, so they don't become tiny loops (double cuts). Lower it if the insides of small letters (e, o, P) get filled in."),
+            new("Ignore specks under (px²)", "Ink blobs smaller than this are ignored (dust, stray pixels). Lower it if tiny deliberate dots disappear."),
+        }),
+
+        new("Settings: 2 · Line tracing", "Turns the ink into centre lines and decides how they connect.", new List<Entry>
+        {
+            new("Prune branches under (px)", "Removes side branches shorter than this that end in a loose end. Thinning leaves these little forks at line ends and corners. A short real line that gets removed can be brought back with a suggested line."),
+            new("…or under × stroke width", "Also removes side branches shorter than this many times the local stroke thickness, so forks on thick marker strokes are cleaned up too."),
+            new("Merge crossings within × width", "Where two thick lines cross, thinning makes two nearby junctions. Junctions closer than this many stroke widths count as one crossing, so the lines carry straight on through it."),
+            new("Continue paths straight through crossings", "At a junction, a cut carries on along the branch that continues most straight, so crossing lines (X, +, letters) stay long continuous cuts instead of being cut into pieces."),
+            new("Max bend to continue (°)", "Branches are only continued through a junction if the direction changes by less than this angle."),
+            new("Drop paths under (px)", "Cut lines shorter than this are left out."),
+            new("Optimize cut order", "Reorders and reverses the cuts so the cutter travels less between them."),
+            new("Cut dots around their edge", "Filled dots (eyes, nostrils, full stops) have no centre line and would disappear. With this on they are cut around their edge instead, even when a dot's soft edge touches a nearby line."),
+            new("Follow each dot's shape", "On: the cut follows the dot's real outline (ovals, teardrops). Off: a perfect circle of the same size."),
+            new("Dot if no longer than × width", "A blob counts as a dot if its centre line is no longer than this many times its thickness. Raise it to catch longer ovals; lower it if short dashes turn into dots."),
+            new("Dot cut size (% of dot)", "Size of the cut around each dot compared with the drawn dot (100 % = its own size)."),
+        }),
+
+        new("Settings: 3 · Smoothing & curves", null, new List<Entry>
+        {
+            new("Smooth lines (fit curves)", "Smooths out pixel stair-steps and fits each line with smooth curves: few nodes and clean cuts. Off: straight segments along the raw centre line."),
+            new("Smoothing strength", "How strongly the stair-steps are smoothed before the curves are fitted."),
+            new("Curve fit tolerance (px)", "How far a curve may stray from the traced line. Larger = fewer nodes and smoother curves; smaller = follows the drawing more closely."),
+            new("Keep corners sharper than (°)", "Bends sharper than this angle stay sharp corner nodes; gentler bends are rounded. Lower it to keep more corners; 180 rounds everything."),
+            new("Simplify tolerance (px)", "Only with smoothing off: drops points that lie within this distance of a straight line."),
+        }),
+
+        new("Settings: 4 · SVG export", null, new List<Entry>
+        {
+            new("Output width (mm)", "Physical width of the exported SVG. The height follows from the image's proportions. A new image starts at its size at 96 dpi (at most 300 mm); the first image after starting the app uses the width you used last time."),
+            new("Output height (mm)", "Shown for information: set by the width and the image's proportions."),
+            new("Line width in file (mm)", "Line thickness written into the SVG. It only changes how the file looks; the cutter follows the centre of each line."),
+            new("Ask before re-tracing over my edits", "When on, changing a setting asks before it replaces changes you made to traced lines (see “Changing settings after editing”)."),
+            new("Reset to defaults", "Puts all processing settings back to their defaults (the output size is kept)."),
+        }),
+
+        new("Editing lines", "Click a line to edit it. Its nodes appear: circles are smooth nodes (the curve flows through), squares are corners.", new List<Entry>
+        {
+            new("Select a line", "Click it. Esc deselects."),
+            new("Select a node", "Click it. Its blue handles appear (and the facing handles of its neighbours)."),
+            new("Move a node", "Drag it; its handles move with it."),
+            new("Reshape a curve", "Drag a blue handle. On a smooth node the opposite handle turns with it. Hold Alt (Option on a Mac) to move one handle on its own; the node becomes a corner."),
+            new("Add a node", "Double-click on a line. The shape doesn't change."),
+            new("Delete a node", "Select it and press Delete or Backspace (or Delete node). The curve is refitted across the gap."),
+            new("Delete a line", "Select it and press Shift+Delete (or Delete path)."),
+            new("Smooth / corner", "Press S or C, use the Smooth / Corner buttons, or double-click the node. Making a straight corner smooth pulls out new handles."),
+            new("Extend a line quickly", "Select an end node and Ctrl+click beyond it to add straight segments. With nothing selected, Ctrl+click starts a new line."),
+        }),
+
+        new("Joining lines by dragging a node", "While you drag, a ring shows where the node will land and a label next to the pointer says what will happen. The whole drag is one undo step.", new List<Entry>
+        {
+            new("End onto another line's end", "Join lines: the two become one cut with a corner where they meet."),
+            new("End onto its own line's other end", "Close shape: the line becomes a closed loop."),
+            new("End onto the middle of another line", "Attach: the end sits exactly on the other line, so they meet with no gap or overlap. They stay two separate cuts and the other line is not changed."),
+            new("…while holding Shift", "Split & continue (orange ring): the other line is split where you drop, and your line carries on along whichever half continues straightest, as one cut. The other half stays a separate cut. A closed shape is used up completely. You can press or release Shift during the drag; the label updates."),
+            new("A middle node onto a node", "Snaps exactly onto that node; the lines are not joined."),
+            new("Why not one cut at a T?", "A cut is one continuous stroke, so a line meeting the middle of another (a T) always needs two cuts. Split & continue makes the main stroke flow through the junction."),
+        }),
+
+        new("Drawing new lines", "Turn on ✎ Draw lines (or press D).", new List<Entry>
+        {
+            new("Freehand", "Drag to draw. The stroke is smoothed into curves as soon as you let go; a single stroke is a complete line."),
+            new("Point to point", "Click to place points (straight segments). Finish with a double-click, Enter or a right-click. You can mix clicks and drags in one line."),
+            new("Start or end on a line's end", "The new line continues that line, as one cut."),
+            new("Start or end on the middle of a line", "The new line attaches exactly to it (two cuts that meet precisely). Hold Shift when you start or finish there to split that line and continue along it instead."),
+            new("Close a shape", "Click your first point again."),
+            new("Take back a point", "Backspace, Delete or Ctrl+Z while drawing removes the last point."),
+            new("Stop drawing", "Esc finishes the line being drawn; Esc again (or D) leaves the tool. Right-drag or middle-drag pans while drawing."),
+            new("A label shows what will happen", "Near a line, a ring and label show Continue this line / Join lines / Attach to line / Split & continue / Close shape before you click."),
+        }),
+
+        new("Suggested lines", "Sometimes part of the drawing gets no cut line: a short branch (like a mouth line off a snout) removed by pruning, a line running close beside another, or a line you deleted.", new List<Entry>
+        {
+            new("Use", "Hover near the part with no line: a dashed blue line follows it, joined to the line it grows from, with “Click to add this line”. Click to add it (one undo step)."),
+            new("Where it works", "In normal editing over empty space (not over an existing line), and in the draw tool (a click adds the suggestion; dragging still draws freehand)."),
+            new("Switch off", "Untick Suggest missing lines in the edit toolbar."),
+        }),
+
+        new("Changing settings after editing", "Changing a setting re-traces the drawing and rebuilds the traced lines.", new List<Entry>
+        {
+            new("Lines you added are kept", "Lines drawn with the draw tool, started with Ctrl+click, or added from suggestions carry over to the new trace. If the new trace now draws one of them itself, it is dropped so the cutter doesn't cut it twice (the status bar says so)."),
+            new("Changes to traced lines are replaced", "Moved nodes, reshaped curves, deleted lines, and lines you joined to, extended from or split & continued into a traced line belong to the traced lines and are rebuilt. If you have made such changes, the app asks first: Re-trace, or Cancel (which puts the setting back)."),
+            new("Attaching doesn't count", "Attaching a line to the middle of a traced line leaves the traced line untouched, so it is not an edit to it."),
+            new("Undo it", "A re-trace is an undo step: Ctrl+Z brings back the previous settings and lines."),
+        }),
+
+        new("Undo and redo", null, new List<Entry>
+        {
+            new("Undo / redo", "Ctrl+Z / Ctrl+Y (or Ctrl+Shift+Z), or the ↶ / ↷ buttons. Hovering a button shows which step it will undo or redo."),
+            new("What is covered", "Every edit and every settings change (which restores both the settings and the lines). The history keeps 100 steps, is cleared when another image or project is opened, and is not stored in project files."),
+        }),
+
+        new("Keyboard and mouse", "On a Mac use Cmd instead of Ctrl and Option instead of Alt.", new List<Entry>
+        {
+            new("Ctrl+O / Ctrl+S / Ctrl+Shift+S", "Open / Save project / Save as."),
+            new("Ctrl+Q", "Quit (asks about unsaved changes)."),
+            new("Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z", "Undo / redo / redo. While drawing, Ctrl+Z removes the last point."),
+            new("F1", "Open this help."),
+            new("D", "Draw tool on/off."),
+            new("Delete, Backspace", "Delete the selected node (while drawing: remove the last point)."),
+            new("Shift+Delete", "Delete the selected line."),
+            new("S / C", "Make the selected node smooth / a corner."),
+            new("Esc", "Deselect; in the draw tool finish the line, then leave the tool."),
+            new("Enter", "Finish the line being drawn."),
+            new("Double-click", "On a line: add a node. On a node: smooth ⇄ corner. On empty space: fit to view. In the draw tool: finish the line."),
+            new("Ctrl+click", "Extend the selected end node, or start a new line."),
+            new("Alt+drag a handle", "Move one handle on its own (makes a corner)."),
+            new("Shift while dropping / starting / finishing", "Split & continue instead of attach."),
+            new("Mouse wheel / right- or middle-drag", "Zoom / pan."),
+        }),
+
+        new("Tips", null, new List<Entry>
+        {
+            new("Faint pencil missing", "Turn off Automatic threshold and raise Threshold until the Ink mask covers the lines."),
+            new("Forks at the ends of thick lines", "Raise “…or under × stroke width”."),
+            new("Crossing lines broken into pieces", "Make sure Continue paths straight through crossings is on; raise Merge crossings or Max bend if needed."),
+            new("Insides of small letters filled", "Lower Fill holes under."),
+            new("Too many nodes / wobbly curves", "Raise Curve fit tolerance or Smoothing strength."),
+            new("Corners rounded off", "Lower Keep corners sharper than."),
+            new("Short dashes turned into dots", "Lower Dot if no longer than × width."),
+            new("A short line is missing", "Hover over it for a suggested line, or lower Prune branches under."),
+            new("Thin lines disappear", "Set Pre-blur to 0 and check Ignore specks under."),
+        }),
+    };
+}

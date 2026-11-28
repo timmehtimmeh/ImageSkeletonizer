@@ -57,7 +57,7 @@ public partial class MainWindow : Window
         DeleteNodeButton.IsEnabled = node;
         DeletePathButton.IsEnabled = path;
         EditHint.Text = Preview.DrawMode ? HintDraw : node ? (Preview.SelectedNodeIsEnd ? HintNodeEnd : HintNode) : path ? HintPath : HintNone;
-        ToolTip.SetTip(EditHint, EditHint.Text);
+        // The hint wraps onto its own line, so no tooltip is needed to read it.
         if (Preview.DrawMode)
         {
             SmoothNodeButton.IsEnabled = CornerNodeButton.IsEnabled = DeleteNodeButton.IsEnabled = false;
@@ -81,6 +81,12 @@ public partial class MainWindow : Window
         if (ctrl && e.Key == Key.S)
         {
             _ = SaveProjectAsync(saveAs: shift);
+            e.Handled = true;
+            return;
+        }
+        if (e.Key == Key.F1)
+        {
+            ShowHelp();
             e.Handled = true;
             return;
         }
@@ -377,4 +383,21 @@ public partial class MainWindow : Window
     }
 
     private void OnFitClick(object? sender, RoutedEventArgs e) => Preview.FitToView();
+
+    private HelpWindow? _help;
+
+    private void OnHelpClick(object? sender, RoutedEventArgs e) => ShowHelp();
+
+    /// <summary>Opens the help window next to the main window (or brings it to the front if it is already open).</summary>
+    private void ShowHelp()
+    {
+        if (_help is { IsVisible: true })
+        {
+            _help.Activate();
+            return;
+        }
+        _help = new HelpWindow();
+        _help.Closed += (_, _) => _help = null;
+        _help.Show(this);
+    }
 }

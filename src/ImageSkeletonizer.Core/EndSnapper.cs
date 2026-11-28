@@ -9,6 +9,11 @@ public enum EndSnapKind
     Join,
     /// <summary>The end meets the other end of its own line: the line becomes a closed loop.</summary>
     Close,
+    /// <summary>
+    /// Not a move: a short line removed because, after a junction moved, it only doubled another line (or shrank to
+    /// nothing). <see cref="EndSnap.From"/> marks where it was.
+    /// </summary>
+    Removed,
 }
 
 /// <summary>One end move: a loose end at <see cref="From"/> goes to <see cref="To"/>.</summary>
@@ -116,9 +121,40 @@ public static class EndSnapper
             var p = Owner(paths, node);
             if (p == null || p.Closed) continue; // joined away, or closed by an earlier move
             bool atLast = ReferenceEquals(p.Nodes[^1], node);
+            if (moved.Contains(node)) continue; // moved along with its junction
             var c = Best(paths, p, atLast, maxDistance, ShapeOf);
             if (c is not { } snap) continue; // an earlier move already closed this gap
             var from = node.Pos;
+
+            if (snap.Group.Count > 1)
+            {
+                // A loose junction: every end meeting here moves together, so the lines stay connected. (Lines aren't
+                // merged into one cut: with three or more meeting there's no single way to do it.)
+                var target = snap.Kind == EndSnapKind.Attach ? snap.To
+                    : (snap.TargetAtLast ? snap.Target.Nodes[^1].Pos : snap.Target.Nodes[0].Pos);
+                foreach (var (gp, gLast) in snap.Group)
+                {
+                    var n = gLast ? gp.Nodes[^1] : gp.Nodes[0];
+                    if (moved.Contains(n)) continue;
+                    var f = n.Pos;
+                    n.MoveBy(target - n.Pos);
+                    n.Kind = NodeKind.Corner;
+                    moved.Add(n);
+                    shapes.Remove(gp);
+                    if (snap.Kind == EndSnapKind.Attach) attached.Add((n, snap.Target.Nodes[0]));
+                    moves.Add(new EndSnap(f, n.Pos, Vec2.Distance(f, n.Pos), EndSnapKind.Attach));
+                }
+                // Moving a junction onto a nearby one can leave a short line that now just doubles another line
+                // between the same two points (or has shrunk to nothing): it would be cut twice, so drop it.
+                foreach (var (gp, _) in snap.Group)
+                    if (RemoveIfRedundant(paths, gp, maxDistance, shapes) is { } gone)
+                    {
+                        var f = gone.Flatten();
+                        var mid = f[f.Count / 2];
+                        moves.Add(new EndSnap(mid, mid, 0, EndSnapKind.Removed));
+                    }
+                continue;
+            }
 
             if (snap.Kind == EndSnapKind.Attach)
             {
@@ -168,24 +204,73 @@ public static class EndSnapper
         }
     }
 
-    private readonly record struct Candidate(Vec2 To, double Distance, EndSnapKind Kind, BezierPath Target, bool TargetAtLast);
+    private readonly record struct Candidate(Vec2 To, double Distance, EndSnapKind Kind, BezierPath Target, bool TargetAtLast)
+    {
+        /// <summary>All line ends meeting at this end's spot (just this end if it is on its own).</summary>
+        public List<(BezierPath Path, bool AtLast)> Group { get; init; } = new();
+    }
+
+    /// <summary>Line ends that sit at <paramref name="end"/> (within <see cref="Touching"/>), e.g. a junction.</summary>
+    private static List<(BezierPath Path, bool AtLast)> EndsAt(List<BezierPath> paths, Vec2 end)
+    {
+        var group = new List<(BezierPath, bool)>();
+        foreach (var q in paths)
+        {
+            if (q.Closed || q.Nodes.Count < 2) continue;
+            if (Vec2.Distance(q.Nodes[0].Pos, end) <= Touching) group.Add((q, false));
+            if (Vec2.Distance(q.Nodes[^1].Pos, end) <= Touching) group.Add((q, true));
+        }
+        return group;
+    }
 
     /// <summary>The closest line for one end of <paramref name="p"/>, or null if none is within reach.</summary>
     private static Candidate? Best(List<BezierPath> paths, BezierPath p, bool atLast, double maxDistance, Func<BezierPath, Shape> shapeOf)
     {
         var end = atLast ? p.Nodes[^1].Pos : p.Nodes[0].Pos;
-        var s = shapeOf(p);
+        // Ends that meet here (a junction) count as one loose end as long as they only touch each other: the
+        // whole junction moves. Each of those lines is ignored near this spot (it starts here).
+        var group = EndsAt(paths, end);
+        if (group.Count == 0) group.Add((p, atLast));
         Candidate? best = null;
         foreach (var q in paths)
         {
             var t = shapeOf(q);
             if (!t.IsTarget || !t.Inflated.Contains(end)) continue;
-            var c = Nearest(s, atLast, end, t, maxDistance);
+            bool skipStart = group.Any(g => ReferenceEquals(g.Path, q) && !g.AtLast);
+            bool skipEnd = group.Any(g => ReferenceEquals(g.Path, q) && g.AtLast);
+            var c = Nearest(end, t, maxDistance, skipStart, skipEnd, ReferenceEquals(p, q) && group.Count == 1);
             if (c == null) continue;
             if (c.Value.Distance <= Touching) return null; // already touching a line: leave it where it is
             if (best == null || c.Value.Distance < best.Value.Distance) best = c;
         }
-        return best;
+        return best is { } b ? b with { Group = group } : null;
+    }
+
+    private static BezierPath? RemoveIfRedundant(List<BezierPath> paths, BezierPath p, double maxDistance, Dictionary<BezierPath, Shape> shapes)
+    {
+        if (p.Closed || !paths.Contains(p)) return null;
+        double len = p.Length;
+        if (Vec2.Distance(p.Start, p.End) <= Touching && len < 4 * maxDistance)
+        {
+            paths.Remove(p); // a little loop left where a link between two junctions collapsed
+            shapes.Remove(p);
+            return p;
+        }
+        foreach (var r in paths)
+        {
+            if (ReferenceEquals(r, p) || r.Closed || r.Nodes.Count < 2) continue;
+            bool sameEnds = (Vec2.Distance(p.Start, r.Start) <= Touching && Vec2.Distance(p.End, r.End) <= Touching)
+                         || (Vec2.Distance(p.Start, r.End) <= Touching && Vec2.Distance(p.End, r.Start) <= Touching);
+            if (!sameEnds) continue;
+            // Same two end points; a duplicate if it never strays more than the snap distance from the other.
+            if (p.Flatten().Max(q => r.Nearest(q).Distance) > maxDistance) continue;
+            // Keep a line the user drew over a traced one.
+            var drop = p.UserAdded && !r.UserAdded ? r : p;
+            paths.Remove(drop);
+            shapes.Remove(drop);
+            return drop;
+        }
+        return null;
     }
 
     /// <summary>Reverses the direction of a node list in place (keeping the node objects).</summary>
@@ -230,37 +315,39 @@ public static class EndSnapper
         public bool Contains(Vec2 p) => p.X >= MinX && p.X <= MaxX && p.Y >= MinY && p.Y <= MaxY;
     }
 
-    private static Candidate? Nearest(Shape s, bool atLast, Vec2 end, Shape t, double maxDistance)
+    /// <param name="skipStart">This line starts at the snapping spot: ignore it near its start.</param>
+    /// <param name="skipEnd">Same for its end.</param>
+    /// <param name="mayClose">The snapping end is this line's own, on its own: meeting its other end closes it.</param>
+    private static Candidate? Nearest(Vec2 end, Shape t, double maxDistance, bool skipStart, bool skipEnd, bool mayClose)
     {
-        bool self = ReferenceEquals(s, t);
         var q = t.Path;
-        // On its own line, ignore the stretch next to the end itself: everything there is "near".
+        // Near the snapping spot every line that starts there is "near": ignore that stretch of it.
         double skip = Math.Max(3 * maxDistance, 6);
-        if (self && t.TotalLength < 2 * skip) return null;
-
-        double d = DistanceToPolyline(t, end, self, atLast, skip, out var onPoly, out double along);
+        double d = DistanceToPolyline(t, end, skipStart, skipEnd, skip, out var onPoly, out double along);
         if (d > maxDistance) return null;
+        bool partOfSpot = skipStart || skipEnd;
 
-        // Meeting another line near one of its ends joins the two lines there (rather than attaching the end just
-        // beside that end, which leaves two ends tangled up together). "Near" = within 2 × the snap distance along it.
+        // Meeting another line near one of its ends goes to that end (rather than just beside it, which leaves two
+        // ends tangled up together). "Near" = within 2 × the snap distance along the line.
         if (!q.Closed)
         {
             foreach (bool tLast in new[] { false, true })
             {
-                if (self && tLast == atLast) continue;
+                if (tLast ? skipEnd : skipStart) continue; // that end is at the snapping spot already
                 double fromThatEnd = tLast ? t.TotalLength - along : along;
                 var e = tLast ? q.Nodes[^1].Pos : q.Nodes[0].Pos;
                 double de = Vec2.Distance(end, e);
                 if (fromThatEnd <= 2 * maxDistance && de <= maxDistance)
                 {
-                    return new Candidate(e, de, self ? EndSnapKind.Close : EndSnapKind.Join, q, tLast);
+                    if (partOfSpot && !mayClose) return null; // a junction reaching round to its own line's other end
+                    return new Candidate(e, de, partOfSpot ? EndSnapKind.Close : EndSnapKind.Join, q, tLast);
                 }
             }
         }
 
         if (d <= Touching) return new Candidate(onPoly, d, EndSnapKind.Attach, q, false); // touching (caller leaves it)
         var to = onPoly;
-        if (!self)
+        if (!partOfSpot)
         {
             // Land exactly on the curve, not on its polyline approximation.
             var (seg, tt, _) = q.Nearest(end);
@@ -272,7 +359,7 @@ public static class EndSnapper
         return new Candidate(to, d, EndSnapKind.Attach, q, false);
     }
 
-    private static double DistanceToPolyline(Shape t, Vec2 p, bool self, bool atLast, double skip, out Vec2 closest, out double along)
+    private static double DistanceToPolyline(Shape t, Vec2 p, bool skipStart, bool skipEnd, double skip, out Vec2 closest, out double along)
     {
         double best = double.MaxValue;
         closest = p;
@@ -281,12 +368,9 @@ public static class EndSnapper
         double total = t.TotalLength;
         for (int i = 1; i < pts.Count; i++)
         {
-            if (self)
-            {
-                // Distance along the line from the snapping end, for both ends of this little segment.
-                double a = atLast ? total - t.Cumulative[i] : t.Cumulative[i - 1];
-                if (a < skip) continue;
-            }
+            // Distance along the line from a skipped end, for the far side of this little segment.
+            if (skipStart && t.Cumulative[i - 1] < skip) continue;
+            if (skipEnd && total - t.Cumulative[i] < skip) continue;
             var c = ClosestOnSegment(pts[i - 1], pts[i], p);
             double d = Vec2.Distance(c, p);
             if (d < best) { best = d; closest = c; along = t.Cumulative[i - 1] + Vec2.Distance(pts[i - 1], c); }

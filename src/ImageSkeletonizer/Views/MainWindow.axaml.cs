@@ -75,8 +75,8 @@ public partial class MainWindow : Window
     private void OnSnapEndsClick(object? sender, RoutedEventArgs e)
     {
         if (Vm is not { } vm) return;
-        int n = Preview.SnapEnds(vm.SnapEndsDistance);
-        vm.ReportSnap(n);
+        var (n, removed) = Preview.SnapEnds(vm.SnapEndsDistance);
+        vm.ReportSnap(n, removed);
         // Still hovering: show what (if anything) is left to snap.
         if (SnapEndsButton.IsPointerOver) Preview.ShowSnapPreview(vm.SnapEndsDistance);
     }

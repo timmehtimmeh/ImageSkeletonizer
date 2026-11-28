@@ -768,14 +768,18 @@ public sealed class PreviewCanvas : Control
         InvalidateVisual();
     }
 
-    /// <summary>Moves loose ends within <paramref name="distance"/> onto the nearest line (one undo step).</summary>
-    public int SnapEnds(double distance)
+    /// <summary>
+    /// Moves loose ends within <paramref name="distance"/> onto the nearest line (one undo step). Returns the number of
+    /// ends moved and of doubled-up bits removed.
+    /// </summary>
+    public (int Moved, int Removed) SnapEnds(double distance)
     {
-        if (Paths == null) return 0;
+        if (Paths == null) return (0, 0);
         var plan = EndSnapper.Find(Paths, distance);
-        if (plan.Count == 0) return 0;
-        StartEdit(plan.Count == 1 ? "Snap 1 line end" : $"Snap {plan.Count} line ends");
-        int moved = EndSnapper.Apply(Paths, distance).Count;
+        int planned = plan.Count(m => m.Kind != EndSnapKind.Removed);
+        if (plan.Count == 0) return (0, 0);
+        StartEdit(planned == 1 ? "Snap 1 line end" : $"Snap {planned} line ends");
+        var done = EndSnapper.Apply(Paths, distance);
         _selPath = null;
         _selNode = -1;
         _hover = default;
@@ -784,7 +788,7 @@ public sealed class PreviewCanvas : Control
         InvalidateVisual();
         RaiseEditCompleted();
         SelectionChanged?.Invoke(this, EventArgs.Empty);
-        return moved;
+        return (done.Count(m => m.Kind != EndSnapKind.Removed), done.Count(m => m.Kind == EndSnapKind.Removed));
     }
 
     private static readonly IBrush SnapFromBrush = new SolidColorBrush(Color.FromRgb(255, 120, 0));
@@ -796,8 +800,18 @@ public sealed class PreviewCanvas : Control
         if (_snapPreview == null) return;
         var fromPen = new Pen(SnapFromBrush, 2 * s);
         var moveGlow = new Pen(new SolidColorBrush(Color.FromArgb(90, 255, 120, 0)), 6 * s, lineCap: PenLineCap.Round);
+        var removedPen = new Pen(new SolidColorBrush(Color.FromRgb(220, 0, 0)), 2.5 * s, lineCap: PenLineCap.Round);
         foreach (var sn in _snapPreview)
         {
+            if (sn.Kind == EndSnapKind.Removed)
+            {
+                // A red cross over a bit that would be removed.
+                double r = 5 * s;
+                var c = P(sn.From);
+                ctx.DrawLine(removedPen, new Point(c.X - r, c.Y - r), new Point(c.X + r, c.Y + r));
+                ctx.DrawLine(removedPen, new Point(c.X - r, c.Y + r), new Point(c.X + r, c.Y - r));
+                continue;
+            }
             var to = sn.Kind == EndSnapKind.Attach ? SnapAttachBrush : SnapJoinBrush;
             ctx.DrawLine(moveGlow, P(sn.From), P(sn.To));
             ctx.DrawLine(new Pen(to, 2 * s, lineCap: PenLineCap.Round), P(sn.From), P(sn.To));
@@ -809,11 +823,15 @@ public sealed class PreviewCanvas : Control
     private void DrawSnapPreviewLabel(DrawingContext ctx)
     {
         if (_snapPreview == null) return;
-        int joins = _snapPreview.Count(x => x.Kind != EndSnapKind.Attach);
+        int joins = _snapPreview.Count(x => x.Kind is EndSnapKind.Join or EndSnapKind.Close);
+        int removed = _snapPreview.Count(x => x.Kind == EndSnapKind.Removed);
+        int ends = _snapPreview.Count - removed;
         string msg = _snapPreview.Count == 0
             ? "No loose ends are within the snap distance of another line"
-            : $"{_snapPreview.Count} loose end{(_snapPreview.Count == 1 ? "" : "s")} would move (orange rings) onto the nearest line"
-              + (joins > 0 ? $" · {joins} meet another end and join it (green)" : "") + " · click to apply";
+            : $"{ends} loose end{(ends == 1 ? "" : "s")} would move (orange rings) onto the nearest line"
+              + (joins > 0 ? $" · {joins} meet another end and join it (green)" : "")
+              + (removed > 0 ? $" · {removed} doubled-up bit{(removed == 1 ? "" : "s")} removed (red ✕)" : "")
+              + " · click to apply";
         var text = new FormattedText(msg, System.Globalization.CultureInfo.CurrentCulture,
             FlowDirection.LeftToRight, Typeface.Default, 13, Brushes.White);
         // Bottom left, clear of the button's tooltip.

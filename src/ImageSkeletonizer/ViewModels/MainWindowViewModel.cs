@@ -651,11 +651,12 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
     /// <summary>Call just before the preview changes <see cref="Paths"/>; records an undo point.</summary>
     public void BeginEdit(string description) => PushUndo(description);
 
-    public void ReportSnap(int moved) => Status = moved switch
+    public void ReportSnap(int moved, int removed) => Status = moved switch
     {
         0 => $"No loose ends within {SnapEndsDistance:0.#} px of another line.",
-        1 => "Snapped 1 line end onto the nearest line (Ctrl+Z undoes it).",
-        _ => $"Snapped {moved} line ends onto the nearest lines (Ctrl+Z undoes it).",
+        _ => $"Snapped {moved} line end{(moved == 1 ? "" : "s")} onto the nearest line"
+             + (removed > 0 ? $" and removed {removed} doubled-up bit{(removed == 1 ? "" : "s")}" : "")
+             + " (Ctrl+Z undoes it).",
     };
 
     /// <summary>Call after the preview has changed <see cref="Paths"/>.</summary>

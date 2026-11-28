@@ -735,6 +735,33 @@ public class EndSnapTests
     }
 
     [Fact]
+    public void LooseJunctionMovesAsOneAndDuplicateLinkIsDropped()
+    {
+        // Like the crab: a body outline broken between two junctions 2.7 px apart, both linked to the claw's start.
+        var j2 = new Vec2(50, 0); var j3 = new Vec2(51, 2.5); var j1 = new Vec2(60, -5);
+        var paths = new List<BezierPath>
+        {
+            Line((0, 0), (50, 0)),          // body, top: ends at j2
+            Line((50, 0), (60, -5)),        // j2 -> j1
+            Line((60, -5), (100, -30)),     // claw from j1
+            Line((51, 2.5), (60, 40)),      // body, side: starts at j3
+            Line((51, 2.5), (60, -5)),      // j3 -> j1
+        };
+        var all = EndSnapper.Apply(paths, 3);
+        Assert.Equal(EndSnapKind.Removed, Assert.Single(all, m => m.Kind == EndSnapKind.Removed).Kind);
+        var moves = all.Where(m => m.Kind != EndSnapKind.Removed).ToList();
+        Assert.Equal(2, moves.Count); // both ends of one junction moved together
+        var meet = moves[0].To;
+        Assert.True(Vec2.Distance(meet, j2) < 1e-6 || Vec2.Distance(meet, j3) < 1e-6);
+        // Body is connected: top and side outline meet at the same point.
+        Assert.True(Vec2.Distance(paths.Single(p => p.Start.X == 0).End, meet) < 1e-6);
+        Assert.Contains(paths, p => Vec2.Distance(p.Start, meet) < 1e-6 && p.End.Y == 40);
+        // The two links from the junction to the claw now coincide; only one is kept.
+        Assert.Equal(4, paths.Count);
+        Assert.Empty(EndSnapper.Find(paths, 3));
+    }
+
+    [Fact]
     public void TracingSnapsEndsWhenEnabled()
     {
         // A T where the stem stops 2 px short of the bar.

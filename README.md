@@ -39,13 +39,14 @@ You can fix up the result by hand, save your work as a project, and export an SV
 
 ## Installing
 
-Download the file for your system (or [build it yourself](#building-from-source)):
+Download the file for your system from the [releases](https://github.com/timmehtimmeh/ImageSkeletonizer/releases) (or [build it yourself](#building-from-source)):
 
 | System | File | |
 |---|---|---|
 | Windows 10/11, 64-bit | `ImageSkeletonizer-<version>-Windows-Setup.exe` | Installs for your user only (no administrator rights) into `%LOCALAPPDATA%\Programs\ImageSkeletonizer`, with a Start menu shortcut, an optional desktop shortcut, `.isk` thumbnails and double-click, and an uninstaller in **Settings → Apps**. Installing a newer version over it upgrades in place. |
 | Mac with Apple silicon (M1 and later), macOS 12 or later (14+ recommended) | `ImageSkeletonizer-<version>-macOS-AppleSilicon.zip` | Unzip and drag **ImageSkeletonizer.app** into **Applications**. |
 | Intel Mac, macOS 12 or later (14+ recommended) | `ImageSkeletonizer-<version>-macOS-Intel.zip` | Same. |
+| Linux, 64-bit | `ImageSkeletonizer-<version>-Linux-x64.tar.gz` | Unpack it and run `./ImageSkeletonizer`. On first start it adds a menu entry, the `.isk` file type and thumbnails for your user. |
 
 The downloads aren't signed with a paid Microsoft or Apple certificate, so the first launch needs one extra step:
 
@@ -275,7 +276,7 @@ dotnet publish src/ImageSkeletonizer -c Release -r win-x64 --self-contained -p:P
 ### Installers and releases
 
 ```bash
-installers/build-installers.sh            # Windows installer + both Mac apps into dist/ (or --windows / --macos)
+installers/build-installers.sh            # Windows installer, both Mac apps and Linux into dist/ (or --windows / --macos / --linux)
 installers/build-installers.sh --dmg      # on a Mac: also drag-to-Applications .dmg files
 installers/publish-release.sh             # create the GitHub release for the current version
 ```

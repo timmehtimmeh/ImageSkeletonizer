@@ -3,6 +3,12 @@
 Each `## <version>` section becomes the notes of that version's GitHub release
 (`installers/publish-release.sh`), and the app shows them when it offers an update.
 
+## 1.16.3
+- **Linux download**: a single-file program for 64-bit Linux (`ImageSkeletonizer-<version>-Linux-x64.tar.gz`).
+- The app and its help describe it for laser cutters and engravers, blade cutters, pen plotters and any cutting or
+  engraving software that imports SVG.
+- New sample drawing (`docs/sample-drawing.jpg`) and README pictures; the README is rewritten for the current app.
+
 ## 1.16.2
 - The settings panel is tidier: the four settings sections start folded away (click a title to open one), while the
   **centre line / outline** choice stays visible at the top.

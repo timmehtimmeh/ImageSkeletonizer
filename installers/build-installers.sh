@@ -3,12 +3,13 @@
 #   ImageSkeletonizer-<ver>-Windows-Setup.exe       NSIS installer (per user, no admin), Windows x64
 #   ImageSkeletonizer-<ver>-macOS-AppleSilicon.zip  ImageSkeletonizer.app for M-series Macs
 #   ImageSkeletonizer-<ver>-macOS-Intel.zip         ImageSkeletonizer.app for Intel Macs
+#   ImageSkeletonizer-<ver>-Linux-x64.tar.gz        single-file program for 64-bit Linux
 #
 # Needs: the .NET 10 SDK (it also signs the macOS program, on any OS),
 #        NSIS (makensis) for the Windows installer, and zip.
 # Works on Linux, macOS, WSL and Git Bash. Run on a Mac, pass --dmg to also make .dmg files (see macos/make-dmg.sh).
 #
-#   installers/build-installers.sh [--windows] [--macos] [--dmg]      (default: both)
+#   installers/build-installers.sh [--windows] [--macos] [--linux] [--dmg]      (default: all)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT=$PWD
@@ -17,16 +18,17 @@ DIST=$ROOT/dist
 WORK=$ROOT/artifacts/installers
 APP=src/ImageSkeletonizer
 
-want_win=0; want_mac=0; want_dmg=0
+want_win=0; want_mac=0; want_linux=0; want_dmg=0
 for a in "$@"; do
   case $a in
     --windows) want_win=1 ;;
+    --linux) want_linux=1 ;;
     --macos) want_mac=1 ;;
     --dmg) want_mac=1; want_dmg=1 ;;
     *) echo "unknown option $a"; exit 2 ;;
   esac
 done
-if [ $want_win = 0 ] && [ $want_mac = 0 ]; then want_win=1; want_mac=1; fi
+if [ $want_win = 0 ] && [ $want_mac = 0 ] && [ $want_linux = 0 ]; then want_win=1; want_mac=1; want_linux=1; fi
 
 sdk_major=$(dotnet --version | cut -d. -f1)
 if [ "$sdk_major" -lt 10 ] && [ $want_mac = 1 ]; then
@@ -73,4 +75,30 @@ if [ $want_mac = 1 ]; then
       installers/macos/make-dmg.sh "$bundle" "$DIST/ImageSkeletonizer-$VERSION-macOS-$label.dmg"
     fi
   done
+fi
+
+if [ $want_linux = 1 ]; then
+  echo "== Linux x64"
+  dotnet publish $APP -c Release -r linux-x64 --self-contained -p:PublishSingleFile=true \
+    -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -o "$WORK/linux-x64" -v quiet -nologo
+  stage="$WORK/linux/ImageSkeletonizer-$VERSION"
+  mkdir -p "$stage"
+  cp "$WORK/linux-x64/ImageSkeletonizer" "$stage/"
+  chmod 755 "$stage/ImageSkeletonizer"
+  cp src/ImageSkeletonizer/Assets/icon-256.png "$stage/imageskeletonizer.png"
+  cp LICENSE "$stage/"
+  cat > "$stage/README.txt" <<TXT
+Image Skeletonizer $VERSION for 64-bit Linux
+
+Run it:  ./ImageSkeletonizer   (or ./ImageSkeletonizer drawing.png)
+
+On first start it adds a menu entry, an .isk project file type and file-manager thumbnails for your user
+(under ~/.local/share). GNOME only runs thumbnailers from system folders, so for previews in GNOME Files
+copy the program to /usr/local/bin. To remove that registration: ./ImageSkeletonizer --unregister-file-type
+
+https://github.com/timmehtimmeh/ImageSkeletonizer
+TXT
+  out="$DIST/ImageSkeletonizer-$VERSION-Linux-x64.tar.gz"
+  tar -C "$WORK/linux" -czf "$out" "ImageSkeletonizer-$VERSION"
+  echo "   $out"
 fi

@@ -4,10 +4,47 @@ Each `## <version>` section becomes the notes of that version's GitHub release
 (`installers/publish-release.sh`), and the app shows them when it offers an update.
 
 ## 1.16.3
-- **Linux download**: a single-file program for 64-bit Linux (`ImageSkeletonizer-<version>-Linux-x64.tar.gz`).
-- The app and its help describe it for laser cutters and engravers, blade cutters, pen plotters and any cutting or
-  engraving software that imports SVG.
-- New sample drawing (`docs/sample-drawing.jpg`) and README pictures; the README is rewritten for the current app.
+The first published release of **Image Skeletonizer**: a desktop app for Windows, macOS and Linux that turns line drawings – tablet sketches, scans, lettering – into SVG paths for laser cutters and engravers, blade cutters, pen plotters and any cutting or engraving software that imports SVG.
+
+### Downloads
+- **Windows 10/11 (64-bit):** `ImageSkeletonizer-1.16.3-Windows-Setup.exe` – installs for your user, no administrator rights needed.
+- **Mac with Apple silicon:** `ImageSkeletonizer-1.16.3-macOS-AppleSilicon.zip` – unzip and drag the app to Applications.
+- **Intel Mac:** `ImageSkeletonizer-1.16.3-macOS-Intel.zip`.
+- **Linux (64-bit):** `ImageSkeletonizer-1.16.3-Linux-x64.tar.gz` – unpack and run `./ImageSkeletonizer`.
+
+The downloads aren't signed with a paid certificate: on Windows click **More info → Run anyway**; on a Mac right-click the app and choose **Open** the first time (see the README if macOS says the app is damaged).
+
+### What it does
+- **Centre lines:** every drawn line, however thick, becomes **one** path down its middle, so the machine cuts or engraves it once instead of going round both sides. Crossings carry straight on, the little forks that thinning leaves at line ends are cleaned up, loose ends near other lines are snapped onto them, and lines that touch are joined into single cuts.
+- **Outlines:** alternatively, cut around the edges of the ink – every shape and every hole in it becomes a closed path. Good for stickers, stencils and cut-out shapes.
+- **Dots** (eyes, nostrils, full stops) are cut around their edge instead of shrinking to a point.
+- **Smooth curves:** Bézier curves that follow the drawing, with sharp corners kept sharp.
+- **Opens** PNG, JPG, GIF, WebP and BMP by drag & drop or **Open…**; the preview updates live as you change settings, with a colour per cut so you can see exactly how many cuts there are.
+
+### Editing
+- Move, add and delete nodes; reshape curves with handles; smooth or corner nodes.
+- Draw new lines, freehand or point to point.
+- Join lines by dragging an end onto another line, or with **Join all at ends** across the whole drawing.
+- **Snap ends** moves loose ends onto the nearest line.
+- **Suggested lines** for parts of the drawing that have no cut yet.
+- The join and snap buttons preview their changes when you hover over them.
+- Undo and redo for every step, up to 100 steps.
+
+### Files
+- **SVG export** in millimetres. The settings used are stored inside the SVG, so a later drawing can reuse them – drop the SVG onto the app.
+- **Projects (`.isk`):** the image, the settings and your edited lines in one file, to carry on later. They show a preview of the drawing in Explorer, Finder and Linux file managers, and open with a double-click.
+- Your last settings, window size and folder are remembered.
+
+### Also
+- **Updates:** the app checks GitHub for newer releases and can download and install them, showing what changed.
+- **Help (F1):** every option explained, with a tab per topic and search.
+- **Command line:** `imgskel` converts images with the same engine (build it from source).
+- MIT licence.
+
+#### New in this version
+- **Linux download** (`ImageSkeletonizer-<version>-Linux-x64.tar.gz`).
+- Describes the app for laser cutters and engravers, blade cutters, pen plotters and engraving software.
+- New sample drawing (`docs/sample-drawing.jpg`) and a rewritten README.
 
 ## 1.16.2
 - The settings panel is tidier: the four settings sections start folded away (click a title to open one), while the

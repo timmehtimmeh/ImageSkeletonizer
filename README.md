@@ -2,11 +2,12 @@
 
 <img src="src/ImageSkeletonizer/Assets/icon.svg" width="96" alt="ImageSkeletonizer icon" align="right" />
 
-A desktop app for Windows, macOS and Linux that turns line drawings – tablet sketches, scans, lettering – into SVG cut
-paths for a blade cutter such as the Bambu Lab H2D cutting module.
+A desktop app for Windows, macOS and Linux that turns line drawings – tablet sketches, scans, lettering – into SVG
+paths for laser cutters and engravers, blade cutters (vinyl and craft cutters), pen plotters, or any cutting,
+engraving or design software that imports SVG.
 
-- **Centre line** (the default): every drawn line, however thick, becomes **one** cut down its middle, so the cutter
-  cuts it once instead of going round both sides.
+- **Centre line** (the default): every drawn line, however thick, becomes **one** path down its middle, so the
+  machine cuts, scores or engraves it once instead of going round both sides.
 - **Outline**: cuts around the edges of the ink instead, for stickers, stencils and cut-out shapes.
 
 You can fix up the result by hand, save your work as a project, and export an SVG sized in millimetres.
@@ -63,7 +64,7 @@ Uninstalling keeps your settings and your projects.
 2. **Choose what to cut** at the top of the settings panel: **Centre line** or **Outline**.
 3. **Check the preview**: each colour is one separate cut. Adjust settings if needed; the preview updates by itself.
 4. **Fix things by hand** where needed (see [Editing lines](#editing-lines)).
-5. **Export SVG…** for your cutter, or **Save project** (Ctrl+S) to carry on later.
+5. **Export SVG…** for your cutter, laser or engraving software, or **Save project** (Ctrl+S) to carry on later.
 
 ## Settings
 
@@ -101,7 +102,7 @@ that start folded away; click a section's title to open it. Hover over any setti
 | Snap loose ends onto nearby lines / Snap ends within (px) | A line end that stops just short of (or just past) another line within this distance is moved onto the closest line, so the cuts meet exactly. Ends meeting another line's end join it; a junction that only touches its own lines moves as a whole, unless it's already connected to that line a short way off. Default 3 px. |
 | Join lines that touch into single cuts | The last step of tracing: wherever line ends touch, the lines become one cut, each with the line that carries on most smoothly. Unlike Max bend it joins everything that touches, so there are far fewer separate cuts. |
 | Drop paths under (px) | Cuts shorter than this are left out. |
-| Optimize cut order (less travel) | Orders and turns the cuts so the cutter travels less between them. |
+| Optimize cut order (less travel) | Orders and turns the cuts so the cutter or laser head travels less between them. |
 | Cut dots (eyes, nostrils) around their edge | Filled dots are cut around their outline (traced between pixels and smoothed) instead of shrinking to a point. |
 | Follow each dot's shape | Off: a perfect circle of the same size instead. |
 | Dot if no longer than × width | How elongated a blob may be and still count as a dot (2.5 accepts round and slightly oval dots). |
@@ -122,7 +123,7 @@ that start folded away; click a section's title to open it. Hover over any setti
 | Setting | What it does |
 |---|---|
 | Output width / height (mm) | Physical size of the SVG; the height follows the drawing's proportions. |
-| Line width in file (mm) | Stroke width written to the SVG (for viewing; cutters follow the path). |
+| Line width in file (mm) | Stroke width written to the SVG (for viewing; cutters and lasers follow the path itself). Some laser software treats thin strokes as cut lines, so set this to what yours expects. |
 
 At the bottom, **Ask before re-tracing over my edits** and **Reset to defaults** are always shown.
 

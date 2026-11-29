@@ -483,7 +483,7 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
             UpdateHistoryState();
             ImageWidth = gray.Width;
             ImageHeight = gray.Height;
-            // Default physical size: the image at 96 dpi, capped to fit the H2D bed,
+            // Default physical size: the image at 96 dpi, capped at 300 mm wide (fits a typical cutting bed),
             // unless the width was just taken from an SVG's saved settings.
             if (!_keepWidthOnNextImage) WidthMm = Math.Round(Math.Min(gray.Width * 25.4 / 96.0, 300), 1);
             _keepWidthOnNextImage = false;

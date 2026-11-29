@@ -27,7 +27,7 @@ public static class HelpContent
     public static IReadOnlyList<Section> Sections { get; } = WithTabs(new List<Section>
     {
         new("Getting started",
-            "ImageSkeletonizer turns line drawings into cut paths for a blade cutter such as the Bambu Lab H2D. Every drawn line, however thick, becomes one path down its middle, so the cutter cuts it once instead of going round both sides.",
+            "ImageSkeletonizer turns line drawings into SVG paths for laser cutters and engravers, blade cutters, pen plotters, or any cutting or engraving software that imports SVG. Every drawn line, however thick, becomes one path down its middle, so the machine cuts or engraves it once instead of going round both sides – or, in outline mode, a closed path around the edges of the ink.",
             new List<Entry>
             {
                 new("1. Open a drawing", "Click Open… (Ctrl+O) or drag a PNG, JPG, GIF, WebP or BMP onto the window. Transparent backgrounds count as white paper; an animated GIF uses its first frame."),

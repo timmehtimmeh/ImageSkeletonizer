@@ -11,7 +11,9 @@ paths for a blade cutter such as the Bambu Lab H2D cutting module.
 
 You can fix up the result by hand, save your work as a project, and export an SVG sized in millimetres.
 
-![The app with a drawing traced into centre lines](docs/screenshot.png)
+![The app with the sample drawing traced into centre lines](docs/screenshot.png)
+
+*The sample drawing, [`docs/sample-drawing.jpg`](docs/sample-drawing.jpg), traced into centre lines. Try it yourself.*
 
 ## Features
 
@@ -56,7 +58,8 @@ Uninstalling keeps your settings and your projects.
 
 ## Quick start
 
-1. **Open a drawing**: **Open…** (Ctrl+O), or drag it onto the window.
+1. **Open a drawing**: **Open…** (Ctrl+O), or drag it onto the window. To try things out, use
+   [`docs/sample-drawing.jpg`](docs/sample-drawing.jpg).
 2. **Choose what to cut** at the top of the settings panel: **Centre line** or **Outline**.
 3. **Check the preview**: each colour is one separate cut. Adjust settings if needed; the preview updates by itself.
 4. **Fix things by hand** where needed (see [Editing lines](#editing-lines)).
@@ -74,7 +77,9 @@ that start folded away; click a section's title to open it. Hover over any setti
 | **Centre line** | Each drawn line, letter or stroke becomes a single cut down its middle. |
 | **Outline** | Each inked shape becomes a closed cut around its outside edge, and each hole in it (the inside of an *o*, a loop) another closed cut. The centre-line settings (branches, forks, crossings, snapping, joining, dots) and suggested lines don't apply and are greyed out. |
 
-![The same drawing in outline mode](docs/outline-mode.png)
+![The sample drawing in outline mode](docs/outline-mode.png)
+
+*The same sample in outline mode: the bear, the letters and the strokes become closed cuts around their edges.*
 
 ### 1 · Ink detection
 
@@ -187,12 +192,12 @@ how many hand edits were made (`manualEdits`, when there are any):
 ```xml
 <metadata id="imageskeletonizer-settings">
   <isk:settings xmlns:isk="https://github.com/timmehtimmeh/ImageSkeletonizer/settings/1" formatVersion="1"
-                generator="ImageSkeletonizer 1.16.2" created="2026-11-28T15:20:00-08:00">
-    <isk:source file="drawing.png" width="1400" height="900" thresholdUsed="139" />
+                generator="ImageSkeletonizer 1.16.2" created="2026-11-28T16:04:57-08:00">
+    <isk:source file="sample-drawing.jpg" width="1408" height="1000" thresholdUsed="128" />
     <isk:raster autoThreshold="true" threshold="128" invert="false" blurSigma="0" fillHolesArea="12" minSpeckArea="12" />
     <isk:vector minSpurLength="8" spurWidthFactor="2" ... traceOutlines="false" ... snapEndsDistance="3" joinTouchingEnds="true" ... />
     <isk:svg widthMm="120" strokeWidthMm="0.2" decimals="2" />
-    <isk:result paths="29" closedPaths="2" nodes="192" />
+    <isk:result paths="62" closedPaths="4" nodes="531" />
   </isk:settings>
 </metadata>
 ```
@@ -313,6 +318,7 @@ installers/publish-release.sh             # create the GitHub release for the cu
 - `tests/ImageSkeletonizer.Tests` – xUnit tests
 - `installers` – the Windows installer (NSIS), the macOS app bundle files and the build and release scripts
 - `native/IskThumbnail` – the Windows Explorer thumbnail handler for `.isk` files
+- `docs` – README pictures and the sample drawing
 - `CHANGELOG.md` – what changed in each version (also the release notes)
 
 ## License

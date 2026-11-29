@@ -3,14 +3,14 @@
 Each `## <version>` section becomes the notes of that version's GitHub release
 (`installers/publish-release.sh`), and the app shows them when it offers an update.
 
-## 1.16.3
+## 1.16.4
 The first published release of **Image Skeletonizer**: a desktop app for Windows, macOS and Linux that turns line drawings – tablet sketches, scans, lettering – into SVG paths for laser cutters and engravers, blade cutters, pen plotters and any cutting or engraving software that imports SVG.
 
 ### Downloads
-- **Windows 10/11 (64-bit):** `ImageSkeletonizer-1.16.3-Windows-Setup.exe` – installs for your user, no administrator rights needed.
-- **Mac with Apple silicon:** `ImageSkeletonizer-1.16.3-macOS-AppleSilicon.zip` – unzip and drag the app to Applications.
-- **Intel Mac:** `ImageSkeletonizer-1.16.3-macOS-Intel.zip`.
-- **Linux (64-bit):** `ImageSkeletonizer-1.16.3-Linux-x64.tar.gz` – unpack and run `./ImageSkeletonizer`.
+- **Windows 10/11 (64-bit):** `ImageSkeletonizer-1.16.4-Windows-Setup.exe` – installs for your user, no administrator rights needed.
+- **Mac with Apple silicon:** `ImageSkeletonizer-1.16.4-macOS-AppleSilicon.zip` – unzip and drag the app to Applications.
+- **Intel Mac:** `ImageSkeletonizer-1.16.4-macOS-Intel.zip`.
+- **Linux (64-bit):** `ImageSkeletonizer-1.16.4-Linux-x64.tar.gz` – unpack and run `./ImageSkeletonizer`.
 
 The downloads aren't signed with a paid certificate: on Windows click **More info → Run anyway**; on a Mac right-click the app and choose **Open** the first time (see the README if macOS says the app is damaged).
 
@@ -42,6 +42,13 @@ The downloads aren't signed with a paid certificate: on Windows click **More inf
 - MIT licence.
 
 #### New in this version
+- **Linux download** (`ImageSkeletonizer-<version>-Linux-x64.tar.gz`).
+- The update window's buttons no longer run off the edge with larger text (e.g. Windows display scaling): the
+  automatic-check switch has its own row, and the buttons move onto a second row if they still don't fit.
+- Describes the app for laser cutters and engravers, blade cutters, pen plotters and engraving software.
+- New sample drawing (`docs/sample-drawing.jpg`) and a rewritten README.
+
+## 1.16.3
 - **Linux download** (`ImageSkeletonizer-<version>-Linux-x64.tar.gz`).
 - Describes the app for laser cutters and engravers, blade cutters, pen plotters and engraving software.
 - New sample drawing (`docs/sample-drawing.jpg`) and a rewritten README.
